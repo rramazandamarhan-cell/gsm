@@ -123,6 +123,7 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
     category: InspectionCategory;
     defects: DefectId[];
     caughtLie: boolean;
+    stolenFound?: boolean;
   } | null>(null);
   const [bonusAwarded, setBonusAwarded] = useState(false);
 
@@ -150,16 +151,18 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
       const found = device.defects.filter(
         (d) => DEFECT_CATALOG[d].category === category
       );
+      const stolenFound = category === 'imei' && Boolean(device.isStolenSuspect);
       const caughtLie = Boolean(
-        device.sellerClaim &&
-          device.sellerClaimCategory === category &&
-          found.length > 0
+        stolenFound ||
+          (device.sellerClaim &&
+            device.sellerClaimCategory === category &&
+            found.length > 0)
       );
 
       onInspectZone(category);
-      setLastScanResult({ category, defects: found, caughtLie });
+      setLastScanResult({ category, defects: found, caughtLie, stolenFound });
 
-      if (caughtLie) {
+      if (caughtLie || stolenFound) {
         soundFX.playLieCaught();
       } else if (found.length > 0) {
         soundFX.playScanDefect();
@@ -329,6 +332,9 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
     device.defects.includes('liquid_damage') && (device.inspected.hardware || simEjected);
   const showUnregistered =
     device.defects.includes('imei_unregistered') && device.inspected.imei;
+  const showStolen = Boolean(
+    device.isStolenSuspect && (device.inspected.imei || device.stolenExposed)
+  );
 
   const revealedDefects = device.defects.filter(
     (d) => device.inspected[DEFECT_CATALOG[d].category]
@@ -337,9 +343,10 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
   const claimCat = device.sellerClaimCategory;
   const claimChecked = Boolean(claimCat && device.inspected[claimCat]);
   const claimIsLie = Boolean(
-    claimChecked &&
-      claimCat &&
-      device.defects.some((d) => DEFECT_CATALOG[d].category === claimCat)
+    (claimCat === 'imei' && showStolen) ||
+      (claimChecked &&
+        claimCat &&
+        device.defects.some((d) => DEFECT_CATALOG[d].category === claimCat))
   );
 
   const activeZoneDefects = device.defects.filter(
@@ -822,13 +829,18 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0 }}
                     className={`w-full rounded-lg border px-2 py-1 text-[10.5px] font-semibold flex items-center justify-between gap-2 ${
-                      lastScanResult.defects.length > 0
+                      lastScanResult.defects.length > 0 || lastScanResult.stolenFound
                         ? 'border-rose-500/45 bg-rose-500/14 text-rose-200'
                         : 'border-emerald-500/35 bg-emerald-500/12 text-emerald-200'
                     }`}
                   >
                     <span className="truncate">
-                      {lastScanResult.defects.length > 0
+                      {lastScanResult.stolenFound
+                        ? bi(
+                            '🚨 BTK ÇALINTI İHBARI! Reddedip ihbar ederek +İtibar kazan!',
+                            '🚨 STOLEN IMEI ALERT! Reject & report for +Reputation!'
+                          )
+                        : lastScanResult.defects.length > 0
                         ? `${bi('Kusur', 'Fault')}: ${lastScanResult.defects
                             .map((d) => getLocalizedDefect(d, lang).name)
                             .join(', ')}`
@@ -839,7 +851,9 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
                     </span>
                     {lastScanResult.caughtLie && (
                       <span className="shrink-0 rounded bg-rose-500 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-white">
-                        {bi('YALAN!', 'LIE!')}
+                        {lastScanResult.stolenFound
+                          ? bi('ÇALINTI!', 'STOLEN!')
+                          : bi('YALAN!', 'LIE!')}
                       </span>
                     )}
                   </motion.div>
@@ -864,7 +878,8 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
                   const checked = device.inspected[tab.category];
                   const hasDefect =
                     checked &&
-                    device.defects.some((d) => DEFECT_CATALOG[d].category === tab.category);
+                    ((tab.category === 'imei' && showStolen) ||
+                      device.defects.some((d) => DEFECT_CATALOG[d].category === tab.category));
                   const isActive = activeTool === tab.category;
                   return (
                     <button
@@ -933,19 +948,21 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
                 <div className="space-y-1.5 text-center">
                   <div
                     className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full border-2 ${
-                      activeZoneDefects.length > 0
+                      activeZoneDefects.length > 0 || (activeTool === 'imei' && showStolen)
                         ? 'border-rose-500/60 bg-rose-500/15 text-rose-400'
                         : 'border-emerald-500/60 bg-emerald-500/15 text-emerald-400'
                     }`}
                   >
-                    {activeZoneDefects.length > 0 ? (
+                    {activeZoneDefects.length > 0 || (activeTool === 'imei' && showStolen) ? (
                       <ShieldAlert className="w-4 h-4" />
                     ) : (
                       <Check className="w-4 h-4" />
                     )}
                   </div>
                   <div className="font-display text-xs sm:text-sm font-extrabold text-slate-100 leading-tight">
-                    {activeZoneDefects.length > 0
+                    {activeTool === 'imei' && showStolen
+                      ? bi('🚨 BTK ÇALINTI / KAYIP İHBARLI!', '🚨 BTK STOLEN / LOST ALERT!')
+                      : activeZoneDefects.length > 0
                       ? activeZoneDefects.map((d) => getLocalizedDefect(d, lang).name).join(' · ')
                       : `${getLocalizedCategoryLabel(activeTool, lang)} — ${bi(
                           'Tertemiz & Sorunsuz ✓',
@@ -955,8 +972,8 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
                   {activeTool === 'imei' && (
                     <div
                       className={`rounded-lg border p-1.5 text-left font-mono text-[9.5px] space-y-0.5 tabular-nums ${
-                        showUnregistered
-                          ? 'border-rose-500/45 bg-rose-500/10'
+                        showStolen || showUnregistered
+                          ? 'border-rose-500/55 bg-rose-500/12'
                           : 'border-emerald-500/40 bg-emerald-500/10'
                       }`}
                     >
@@ -968,18 +985,25 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
                         <span className="text-slate-400">{bi('Durum', 'Status')}:</span>
                         <span
                           className={
-                            showUnregistered
+                            showStolen || showUnregistered
                               ? 'text-rose-300 font-extrabold'
                               : 'text-emerald-300 font-extrabold'
                           }
                         >
-                          {showUnregistered
+                          {showStolen
+                            ? bi('ÇALINTI / KAYIP İHBARLI 🚨', 'STOLEN / BLACKLISTED 🚨')
+                            : showUnregistered
                             ? bi('YURT DIŞI / KAYITSIZ ⚠', 'UNREGISTERED OVERSEAS ⚠')
                             : bi('TR RESMİ KAYITLI ✓', 'TR OFFICIALLY REGISTERED ✓')}
                         </span>
                       </div>
                       <div className="font-sans text-[9px] text-slate-300 border-t border-white/10 pt-0.5 truncate">
-                        {showUnregistered
+                        {showStolen
+                          ? bi(
+                              'Alırsan polis el koyar! Tezgahta "İhbar & Reddet" ile +İtibar kazan.',
+                              'Police will seize it! Use "Report & Reject" at counter for +Rep.'
+                            )
+                          : showUnregistered
                           ? bi(
                               'BTK Kaydı Yok: 120 gün sonra şebekeye kapanır!',
                               'No BTK Record: Cellular signal locks after 120 days!'

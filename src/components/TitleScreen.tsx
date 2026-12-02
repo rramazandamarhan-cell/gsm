@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { Globe, Play, RotateCcw, ShieldCheck, Star } from 'lucide-react';
+import { Ban, Crown, Globe, Play, RotateCcw, ShieldCheck, Star } from 'lucide-react';
 import { SHOP_TIERS } from '../game/catalog';
 import { formatTRY } from '../game/engine';
 import { getLocalizedShopTierName, useLanguage } from '../game/i18n';
@@ -13,20 +13,26 @@ import { OfflineIndicator } from './OfflineIndicator';
 interface TitleScreenProps {
   savedState: ShopState | null;
   bannerBottomInset?: number;
+  adsRemoved?: boolean;
   onStartNew: () => void;
   onContinue: () => void;
   onOpenCompliance: (
     tab?: 'SETTINGS' | 'PRIVACY',
     legalView?: 'privacy' | 'terms'
   ) => void;
+  onOpenWhatsNew?: () => void;
+  onOpenRemoveAds?: () => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   savedState,
   bannerBottomInset = 0,
+  adsRemoved = false,
   onStartNew,
   onContinue,
   onOpenCompliance,
+  onOpenWhatsNew,
+  onOpenRemoveAds,
 }) => {
   const { lang, setLang, bi } = useLanguage();
   const [imgFailed, setImgFailed] = useState(false);
@@ -70,14 +76,26 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* Top Bar: App Icon + Version Tag | TR/EN Switch + Settings & Privacy */}
       <header className="relative z-20 flex-shrink-0 flex items-center justify-between safe-px pt-1.5 [@media(min-height:600px)]:pt-2.5 gap-2">
-        <div className="h-[20px] [@media(min-height:600px)]:h-[24px] inline-flex items-center gap-1 rounded border border-white/12 bg-[#0E141D]/80 backdrop-blur-sm px-1.5 text-[9px] [@media(min-height:600px)]:text-[10px] leading-none font-mono text-slate-200 flex-shrink-0">
+        <button
+          type="button"
+          onClick={() => onOpenWhatsNew?.()}
+          className="h-[20px] [@media(min-height:600px)]:h-[24px] inline-flex items-center gap-1 rounded border border-amber-400/28 bg-[#0E141D]/85 hover:bg-[#192332] hover:border-amber-400/55 backdrop-blur-sm px-1.5 [@media(min-height:600px)]:px-2 text-[9px] [@media(min-height:600px)]:text-[10px] leading-none font-mono tabular-nums text-slate-100 transition-colors cursor-pointer whitespace-nowrap touch-manipulation flex-shrink-0"
+        >
           <img
             src="/pwa-192x192.png"
             alt="GSM Simulator"
             className="w-2.5 h-2.5 [@media(min-height:600px)]:w-3 [@media(min-height:600px)]:h-3 rounded-[2px] object-cover flex-shrink-0"
           />
-          <span>v{STORE_RELEASE_META.versionName}</span>
-        </div>
+          <span className="font-bold text-amber-300">
+            v{STORE_RELEASE_META.versionName}
+          </span>
+          <span className="text-slate-500" aria-hidden="true">
+            ·
+          </span>
+          <span className="font-sans font-semibold text-slate-200">
+            {bi('Neler Yeni?', "What's New?")}
+          </span>
+        </button>
 
         <div className="flex items-center gap-1.5 flex-shrink-0">
           <div
@@ -115,6 +133,29 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               EN
             </button>
           </div>
+
+          {onOpenRemoveAds && (
+            <button
+              type="button"
+              onClick={onOpenRemoveAds}
+              className={`h-[20px] [@media(min-height:600px)]:h-[24px] inline-flex items-center gap-1 rounded border backdrop-blur-sm px-1.5 [@media(min-height:600px)]:px-2 text-[9px] [@media(min-height:600px)]:text-[10px] leading-none font-extrabold transition-colors cursor-pointer whitespace-nowrap touch-manipulation flex-shrink-0 ${
+                adsRemoved
+                  ? 'border-emerald-400/45 bg-emerald-500/18 text-emerald-200 hover:bg-emerald-500/28'
+                  : 'border-amber-400/50 bg-amber-500/18 text-amber-200 hover:bg-amber-500/28'
+              }`}
+            >
+              {adsRemoved ? (
+                <Crown className="w-2.5 h-2.5 [@media(min-height:600px)]:w-3 [@media(min-height:600px)]:h-3 text-emerald-300 flex-shrink-0" />
+              ) : (
+                <Ban className="w-2.5 h-2.5 [@media(min-height:600px)]:w-3 [@media(min-height:600px)]:h-3 text-amber-300 flex-shrink-0" />
+              )}
+              <span>
+                {adsRemoved
+                  ? bi('Reklamsız ✓', 'Ad-Free ✓')
+                  : bi('Reklamsız Oyna', 'Remove Ads')}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -186,6 +227,16 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
           {savedState && (
             <div className="mt-2 [@media(min-height:660px)]:mt-2.5 inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg border border-white/12 bg-[#0E1520]/85 backdrop-blur-sm px-2.5 py-1 text-[10px] [@media(min-height:660px)]:text-[10.5px] text-slate-200 tabular-nums">
+              {savedState.shopName?.trim() && (
+                <>
+                  <span className="font-display font-extrabold text-white">
+                    {savedState.shopName.trim()}
+                  </span>
+                  <span aria-hidden="true" className="text-slate-600">
+                    ·
+                  </span>
+                </>
+              )}
               <span className="font-semibold text-amber-300">
                 {getLocalizedShopTierName(savedState.shopTier, lang)}
               </span>

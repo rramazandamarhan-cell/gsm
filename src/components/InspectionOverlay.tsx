@@ -28,7 +28,9 @@ export const InspectionOverlay: React.FC<InspectionOverlayProps> = ({
     }, 420);
 
     const autoMs =
-      data.foundDefects.length > 2
+      data.stolenAlert
+        ? 4200
+        : data.foundDefects.length > 2
         ? 4600
         : data.foundDefects.length > 0
         ? 3000
@@ -57,7 +59,8 @@ export const InspectionOverlay: React.FC<InspectionOverlayProps> = ({
     }
   };
 
-  const hasDefect = (data?.foundDefects.length ?? 0) > 0;
+  const isStolenAlert = Boolean(data?.stolenAlert);
+  const hasDefect = (data?.foundDefects.length ?? 0) > 0 || isStolenAlert;
   const localizedDefects = (data?.foundDefects ?? []).map((id) =>
     getLocalizedDefect(id, lang)
   );
@@ -188,7 +191,7 @@ export const InspectionOverlay: React.FC<InspectionOverlayProps> = ({
                   />
                 </div>
               </div>
-            ) : hasDefect && localizedDefects.length > 0 ? (
+            ) : hasDefect && (localizedDefects.length > 0 || isStolenAlert) ? (
               <div className="flex-1 min-h-0 flex flex-col">
                 <motion.div
                   initial={{ scale: 1.15, opacity: 0 }}
@@ -196,10 +199,16 @@ export const InspectionOverlay: React.FC<InspectionOverlayProps> = ({
                   transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                   className="shrink-0 inline-flex items-center justify-center gap-1.5 font-display text-sm sm:text-base font-extrabold tracking-wide text-rose-400 mb-1.5"
                 >
-                  <span>{bi('HATA TESPİT EDİLDİ!', 'DEFECT DETECTED!')}</span>
-                  <span className="rounded border border-rose-400/50 bg-rose-500/20 px-1 py-0.5 font-mono text-[10px] text-rose-200">
-                    {localizedDefects.length}
+                  <span>
+                    {isStolenAlert
+                      ? bi('BTK ÇALINTI İHBARI!', 'STOLEN IMEI ALERT!')
+                      : bi('HATA TESPİT EDİLDİ!', 'DEFECT DETECTED!')}
                   </span>
+                  {localizedDefects.length > 0 && (
+                    <span className="rounded border border-rose-400/50 bg-rose-500/20 px-1 py-0.5 font-mono text-[10px] text-rose-200">
+                      {localizedDefects.length}
+                    </span>
+                  )}
                 </motion.div>
 
                 {/* Scrollable Full Defect List — guarantees every discovered fault is readable */}
@@ -208,6 +217,24 @@ export const InspectionOverlay: React.FC<InspectionOverlayProps> = ({
                   onTouchStart={pauseAutoDismiss}
                   className="flex-1 min-h-0 max-h-[30dvh] sm:max-h-[180px] overflow-y-auto pasaj-scroll overscroll-contain space-y-1 pr-1 text-left mb-2"
                 >
+                  {isStolenAlert && (
+                    <div className="rounded-lg border border-rose-500/70 bg-rose-950/60 px-2.5 py-1.5 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-200 min-w-0">
+                          <AlertOctagon className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                          <span className="truncate">
+                            {bi('BTK Kayıtlarında Çalıntı / Faturasız!', 'BTK Stolen / Unverified Serial!')}
+                          </span>
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-rose-100/90 leading-snug">
+                        {bi(
+                          'Satın alırsan birkaç gün içinde polis tutanağıyla el konulur ve zarar yazarsın. Reddedip ihbar ederek +İtibar kazan!',
+                          'Buying this triggers a police seizure in a few days. Reject & report it to gain +Reputation!'
+                        )}
+                      </p>
+                    </div>
+                  )}
                   {localizedDefects.map((def, idx) => (
                     <div
                       key={def.id}
@@ -244,10 +271,15 @@ export const InspectionOverlay: React.FC<InspectionOverlayProps> = ({
                 <div className="shrink-0 inline-flex items-center justify-center gap-1 text-[10.5px] font-bold text-amber-300 mb-2">
                   <Gavel className="w-3 h-3 shrink-0" />
                   <span>
-                    {bi(
-                      'Pazarlık Kozu Açıldı — Fiyatı Kırabilirsin',
-                      'Leverage Unlocked — Slash Their Asking Price'
-                    )}
+                    {isStolenAlert
+                      ? bi(
+                          'Tezgahta "İhbar & Reddet" ile +İtibar Kazan',
+                          'Use "Report & Reject" at Counter for +Rep'
+                        )
+                      : bi(
+                          'Pazarlık Kozu Açıldı — Fiyatı Kırabilirsin',
+                          'Leverage Unlocked — Slash Their Asking Price'
+                        )}
                   </span>
                 </div>
 

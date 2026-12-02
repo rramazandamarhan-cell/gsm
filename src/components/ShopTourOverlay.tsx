@@ -14,6 +14,7 @@ import { useLanguage } from '../game/i18n';
 import { soundFX } from '../game/sound';
 
 interface ShopTourOverlayProps {
+  showMarketStep?: boolean;
   onComplete: () => void;
   onSkip: () => void;
 }
@@ -78,6 +79,7 @@ function measureCombinedTargets(targets: string[]): RectBox | null {
 }
 
 export const ShopTourOverlay: React.FC<ShopTourOverlayProps> = ({
+  showMarketStep = true,
   onComplete,
   onSkip,
 }) => {
@@ -133,36 +135,48 @@ export const ShopTourOverlay: React.FC<ShopTourOverlayProps> = ({
         tipTr: 'İpucu: Tamir edilen telefonlar çok daha yüksek kârla satılır.',
         tipEn: 'Tip: Repaired phones sell for much higher profit margins.',
       },
-      {
-        id: 'market',
-        targets: ['tour-tab-wholesale', 'tour-tab-empire'],
-        placement: 'below',
-        icon: <Building2 className="w-4 h-4 text-amber-300 shrink-0" />,
-        titleTr: '4. Toptan & Piyasa İmparatorluğu',
-        titleEn: '4. Supply & Market Empire',
-        bodyTr:
-          'Toptan sekmesinden aksesuar ve yedek parça çek; Piyasa sekmesinde sarı ilanları kovala, gümrük ihalelerine gir, şube ve müze aç.',
-        bodyEn:
-          'Stock accessories and spare parts in Supply; hunt classifieds, bid in customs auctions, and open branches & a museum in Market.',
-        tipTr: 'İpucu: Pazar günleri Piyasa sekmesinde Esnaf Kermesi kurulur!',
-        tipEn: 'Tip: Watch for the Sunday Arcade Fair in the Market tab!',
-      },
+      ...(showMarketStep
+        ? [
+            {
+              id: 'market',
+              targets: ['tour-tab-wholesale', 'tour-tab-empire'],
+              placement: 'below' as const,
+              icon: <Building2 className="w-4 h-4 text-amber-300 shrink-0" />,
+              titleTr: '4. Toptan & Piyasa İmparatorluğu',
+              titleEn: '4. Supply & Market Empire',
+              bodyTr:
+                'Toptan sekmesinden aksesuar ve yedek parça çek; Piyasa sekmesinde sarı ilanları kovala, gümrük ihalelerine gir, şube ve müze aç.',
+              bodyEn:
+                'Stock accessories and spare parts in Supply; hunt classifieds, bid in customs auctions, and open branches & a museum in Market.',
+              tipTr: 'İpucu: Pazar günleri Piyasa sekmesinde Esnaf Kermesi kurulur!',
+              tipEn: 'Tip: Watch for the Sunday Arcade Fair in the Market tab!',
+            },
+          ]
+        : []),
       {
         id: 'growth',
-        targets: ['tour-tab-missions', 'tour-tab-upgrades'],
+        targets: showMarketStep
+          ? ['tour-tab-missions', 'tour-tab-upgrades']
+          : ['tour-tab-upgrades'],
         placement: 'below',
         icon: <Sparkles className="w-4 h-4 text-purple-300 shrink-0" />,
-        titleTr: '5. Görevler & Dükkan Büyütme',
-        titleEn: '5. Quests & Shop Upgrades',
-        bodyTr:
-          'Görevlerden ekstra nakit ve XP topla; Büyüt sekmesinden ekipman, dekor, çırak/usta ve daha büyük dükkan kademeleri aç!',
-        bodyEn:
-          'Claim bonus cash and XP from Quests; unlock equipment, decor, staff, and larger shop tiers in the Upgrade tab!',
+        titleTr: showMarketStep
+          ? '5. Görevler & Dükkân Büyütme'
+          : '4. Dükkânı Büyüt & Lisans Aç',
+        titleEn: showMarketStep
+          ? '5. Quests & Shop Upgrades'
+          : '4. Upgrade Shop & Unlock Licenses',
+        bodyTr: showMarketStep
+          ? 'Görevlerden ekstra nakit ve XP topla; Büyüt sekmesinden ekipman, dekor, çırak/usta ve daha büyük dükkan kademeleri aç!'
+          : 'Kazanmaya başladıkça Büyüt sekmesinden tamir masası, ekipman ve yeni lisanslar aç! Günler ilerledikçe Görev, Toptan ve Piyasa sekmeleri de otomatik açılacak.',
+        bodyEn: showMarketStep
+          ? 'Claim bonus cash and XP from Quests; unlock equipment, decor, staff, and larger shop tiers in the Upgrade tab!'
+          : 'As you earn cash, unlock repair tools, decor, and bigger shops in Upgrade! Quests, Supply, and Market tabs unlock automatically as you progress.',
         tipTr: 'Not: Bu turu istediğin zaman Duraklat menüsünden tekrar açabilirsin.',
         tipEn: 'Note: You can replay this tour anytime from the Pause menu.',
       },
     ],
-    []
+    [showMarketStep]
   );
 
   const currentStep = steps[stepIdx];

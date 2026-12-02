@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Award,
   BookOpen,
+  Calendar,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -40,6 +41,7 @@ import {
   getShopRank,
   getStoryChapterCurrentValue,
   getStreakBonusCash,
+  getWeeklyCycleInfo,
   isPrestigeEligible,
   PRESTIGE_PERKS,
 } from '../game/engine';
@@ -57,6 +59,7 @@ import { PhoneModelThumb } from './PhoneInspectSVG';
 interface MissionsViewProps {
   shop: ShopState;
   onClaimDailyQuest: (questId: string) => void;
+  onClaimWeeklyChallenge?: (challengeId: string) => void;
   onClaimMilestone: (milestoneId: string) => void;
   onClaimStoryChapter: (chapterId: string) => void;
   onClaimDailyStreak: (doubled?: boolean) => void;
@@ -66,7 +69,7 @@ interface MissionsViewProps {
   onBackToCounter: () => void;
 }
 
-type MissionsSubTab = 'STORY' | 'DAILY' | 'MILESTONES' | 'PRESTIGE' | 'ROADMAP' | 'COLLECTION';
+type MissionsSubTab = 'STORY' | 'DAILY' | 'WEEKLY' | 'MILESTONES' | 'PRESTIGE' | 'ROADMAP' | 'COLLECTION';
 
 const CHAPTERS_PER_PAGE = 4;
 const MS_PER_PAGE = 6;
@@ -81,6 +84,7 @@ const CORE_LICENSE_IDS: UpgradeId[] = [
 export const MissionsView: React.FC<MissionsViewProps> = ({
   shop,
   onClaimDailyQuest,
+  onClaimWeeklyChallenge,
   onClaimMilestone,
   onClaimStoryChapter,
   onClaimDailyStreak,
@@ -90,12 +94,17 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
   onBackToCounter,
 }) => {
   const { lang, bi } = useLanguage();
+  const weeklyChallenges = shop.weeklyChallenges ?? [];
+  const weeklyInfo = getWeeklyCycleInfo(shop.day);
   const readyStoryCount = STORY_CHAPTERS.filter(
     (ch) =>
       !shop.claimedChapterIds.includes(ch.id) &&
       getStoryChapterCurrentValue(shop, ch) >= ch.target
   ).length;
   const readyDailyCount = shop.dailyQuests.filter(
+    (q) => !q.claimed && q.progress >= q.target
+  ).length;
+  const readyWeeklyCount = weeklyChallenges.filter(
     (q) => !q.claimed && q.progress >= q.target
   ).length;
   const readyMilestoneCount = CAREER_MILESTONES.filter(
@@ -105,7 +114,11 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
   ).length;
 
   const [subTab, setSubTab] = useState<MissionsSubTab>(
-    readyDailyCount > 0 ? 'DAILY' : 'STORY'
+    readyWeeklyCount > 0
+      ? 'WEEKLY'
+      : readyDailyCount > 0
+      ? 'DAILY'
+      : 'STORY'
   );
   const [selectedChapterId, setSelectedChapterId] = useState<string>(() => {
     const firstUnclaimed = STORY_CHAPTERS.find(
@@ -227,6 +240,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
             [
               ['STORY', BookOpen, bi('Hikâye', 'Story'), readyStoryCount],
               ['DAILY', Target, bi('Günlük', 'Daily'), readyDailyCount],
+              ['WEEKLY', Calendar, bi('Haftalık', 'Weekly'), readyWeeklyCount],
               ['MILESTONES', Trophy, bi('Kariyer', 'Career'), readyMilestoneCount],
               ['PRESTIGE', Crown, bi('Prestij', 'Prestige'), prestigeReady ? 1 : 0],
               ['ROADMAP', Sparkles, bi('Yol Haritası', 'Roadmap'), 0],
@@ -642,6 +656,113 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
                 );
               })}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2B: WEEKLY ARCADE CHALLENGES (ROTATES EVERY 7 DAYS, HIGH REWARDS) */}
+      {subTab === 'WEEKLY' && (
+        <div className="h-full flex-1 min-h-0 flex flex-col gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
+          <div className="shrink-0 rounded-xl border border-amber-400/30 bg-[#151D28] px-2.5 py-1 flex items-center justify-between gap-2 text-[10px] tabular-nums">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Calendar className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="font-extrabold text-amber-300 whitespace-nowrap">
+                {bi(`Hafta ${weeklyInfo.weekNumber} Pasaj Görevleri`, `Week ${weeklyInfo.weekNumber} Arcade Challenges`)}
+              </span>
+              <span aria-hidden="true" className="text-white/20">·</span>
+              <span className="text-slate-300 truncate">
+                {bi(
+                  'Her 7 günde yenilenen yüksek ödüllü sezon meydan okumaları',
+                  'High-reward seasonal challenges rotating every 7 in-game days'
+                )}
+              </span>
+            </div>
+            <span className="font-mono font-extrabold text-sky-300 whitespace-nowrap shrink-0">
+              {bi(`Kalan: ${weeklyInfo.daysRemaining} Gün`, `${weeklyInfo.daysRemaining}d Left`)}
+            </span>
+          </div>
+
+          <div className="h-full flex-1 min-h-0 grid grid-cols-3 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
+            {weeklyChallenges.slice(0, 3).map((q) => {
+              const loc = getLocalizedQuest(q, lang);
+              const ready = !q.claimed && q.progress >= q.target;
+              const pct = Math.min(100, Math.round((q.progress / q.target) * 100));
+              return (
+                <div
+                  key={q.id}
+                  className={`rounded-xl border p-1.5 [@media(min-height:560px)]:p-2.5 flex flex-col justify-between min-h-0 overflow-hidden ${
+                    q.claimed
+                      ? 'border-emerald-500/25 bg-emerald-500/6 opacity-80'
+                      : ready
+                      ? 'border-amber-400/70 bg-amber-500/12'
+                      : 'border-white/10 bg-[#151D28]'
+                  }`}
+                >
+                  <div className="min-h-0 overflow-hidden">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[10px] [@media(min-height:560px)]:text-[11px] font-extrabold text-slate-100 truncate">
+                        {loc.title}
+                      </span>
+                      <span className="font-mono text-[9.5px] font-extrabold text-emerald-400 shrink-0 tabular-nums">
+                        +{formatTRY(q.reward)}
+                      </span>
+                    </div>
+                    <div className="text-[9px] text-amber-300 font-bold mt-0.5 truncate">
+                      {bi('Haftalık Sezon', 'Weekly Season')} · +{q.xpReward} XP
+                    </div>
+                    <p className="text-[10px] text-slate-300 mt-1 leading-tight line-clamp-2 [@media(min-height:540px)]:line-clamp-3">
+                      {loc.description}
+                    </p>
+                  </div>
+
+                  <div className="shrink-0 space-y-1 [@media(min-height:560px)]:space-y-1.5 tabular-nums">
+                    <div className="flex justify-between text-[10px]">
+                      <span className="text-slate-400">
+                        {bi('Sezon İlerlemesi', 'Weekly Progress')}
+                      </span>
+                      <span className="font-mono font-bold text-slate-100">
+                        {Math.min(q.progress, q.target)} / {q.target}
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-amber-400 to-emerald-400"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+
+                    {q.claimed ? (
+                      <div className="w-full rounded-lg border border-emerald-400/35 bg-emerald-500/12 py-1 text-center text-[10px] font-extrabold text-emerald-300 truncate">
+                        ✓ {bi('Haftalık Ödül Alındı', 'Weekly Reward Claimed')}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!ready || !onClaimWeeklyChallenge}
+                        onClick={() => onClaimWeeklyChallenge?.(q.id)}
+                        className="w-full rounded-lg bg-amber-400 py-1 [@media(min-height:560px)]:py-1.5 text-[10px] [@media(min-height:560px)]:text-[11px] font-extrabold text-slate-950 hover:bg-amber-300 disabled:opacity-35 cursor-pointer whitespace-nowrap truncate"
+                      >
+                        {ready
+                          ? `${bi('Büyük Ödülü Al', 'Claim Big Reward')} · +${formatTRY(q.reward)}`
+                          : `${bi('Ödül', 'Reward')}: +${formatTRY(q.reward)}`}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="shrink-0 rounded-xl border border-white/10 bg-[#151D28] px-2.5 py-1 flex items-center justify-between gap-2 text-[9.5px] text-slate-300 tabular-nums">
+            <span className="truncate">
+              {bi(
+                'İpucu: Her 7. gün (Pazar) Hafta Sonu İkinci El Fuarı açılır — nadir koleksiyon telefonları ve ekstra takaslarla haftalık görevleri hızla kapat!',
+                'Tip: Every 7th day (Sunday) unlocks the Weekend Secondhand Fair — rare collector phones & extra trade-ins help finish weekly challenges faster!'
+              )}
+            </span>
+            <span className="font-mono font-bold text-amber-300 whitespace-nowrap shrink-0">
+              {bi(`Gün ${weeklyInfo.dayInWeek}/7`, `Day ${weeklyInfo.dayInWeek}/7`)}
+            </span>
           </div>
         </div>
       )}

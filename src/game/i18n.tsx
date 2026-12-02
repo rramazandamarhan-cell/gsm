@@ -188,6 +188,18 @@ const DEFECT_EN: Record<
     description:
       'Visible drop dents on frame corners and micro-scratches on the rear glass.',
   },
+  charging_port_loose: {
+    name: 'Loose Charging Port',
+    shortLabel: 'Bad Charge Port',
+    description:
+      'Cable only charges at an angle; oxidized USB/Lightning port fails fast-charge negotiation.',
+  },
+  speaker_muffled: {
+    name: 'Crackling Speaker & Earpiece',
+    shortLabel: 'Muffled Audio',
+    description:
+      'Earpiece volume is faint and the bottom speaker crackles under loud audio playback.',
+  },
 };
 
 export function getLocalizedDefect(defectId: DefectId, lang: Language) {
@@ -459,6 +471,16 @@ export function getLocalizedUpgrade(id: UpgradeId, lang: Language): ShopUpgrade 
       name: 'VIP Desk & Concierge Consulting',
       benefitText: '+6% permanent buyer budgets & +2 daily VIP collector arrivals!',
       summary: 'Private flagship & foldable consulting lounge for high-net-worth buyers.',
+    },
+    ai_appraisal_scanner: {
+      name: 'Smart Appraisal & Market Scanner',
+      benefitText: '25% fewer stubborn sellers & +6 starting mood on seller deals!',
+      summary: 'Live secondhand market indexing sharpens appraisals and softens seller resistance.',
+    },
+    express_repair_desk: {
+      name: 'Express Quick-Service Bench',
+      benefitText: '+25% Express Repair payouts & -15% battery/port/speaker repair costs!',
+      summary: 'Dedicated fast-turnaround station for ports, batteries, and speaker modules.',
     },
   };
   return { ...base, ...(enMap[id] ?? {}) };
@@ -926,6 +948,9 @@ export function getLocalizedMilestone(m: CareerMilestone, lang: Language): Caree
     ms_sales_350: { title: 'National Phone Baron (350)', description: 'Break records with 350 career smartphone sales!' },
     ms_profit_10m: { title: 'GSM Empire (12M ₺ Profit)', description: 'Surpass 12,000,000 ₺ in cumulative net career profit!' },
     ms_prestige_3: { title: 'Eternal Arcade Legend (P3)', description: 'Ascend to Prestige Cycle 3 (P3) for eternal merchant glory!' },
+    ms_models_16: { title: 'Model Collector (16 Models)', description: 'Handle 16 distinct smartphone models across your counter!' },
+    ms_repairs_150: { title: 'City Chief Technician (150 Repairs)', description: 'Successfully repair 150 smartphone faults in your workshop!' },
+    ms_day_100: { title: 'Centurion Merchant (Day 100)', description: 'Keep your GSM empire thriving all the way to Day 100!' },
   };
   return { ...m, ...(enMap[m.id] ?? {}) };
 }
@@ -941,6 +966,9 @@ export function getLocalizedAchievement(a: StoreAchievementSpec, lang: Language)
     ach_fashion_boss: { title: 'Style Icon', description: 'Collect 3 boss outfits.' },
     ach_empire_branches: { title: 'City Chain', description: 'Open 3 city branches.' },
     ach_plaza_king: { title: 'GSM Plaza King', description: 'Reach Tier 6 Grand GSM Plaza.' },
+    ach_trade_in_pro: { title: 'Trade-In Master', description: 'Complete 5 phone trade-in deals.' },
+    ach_day_30_veteran: { title: 'Arcade Veteran', description: 'Keep your shop thriving to Day 30.' },
+    ach_streak_15: { title: 'Unbroken Streak', description: 'Reach a 15-customer deal streak.' },
   };
   return { ...a, ...(enMap[a.id] ?? {}) };
 }
@@ -993,6 +1021,10 @@ export function getLocalizedQuest(q: DailyQuest, lang: Language): DailyQuest {
     SELL_BRAND_NEW: {
       title: 'Sealed Box Sale',
       description: `Sell ${q.target} factory-sealed distributor phone(s).`,
+    },
+    COMPLETE_TRADE_IN: {
+      title: 'Trade-In Closer',
+      description: `Close ${q.target} customer phone trade-in deal(s).`,
     },
   };
   return { ...q, ...(enMap[q.kind] ?? {}) };
@@ -1233,6 +1265,8 @@ export function getLocalizedRoleText(
         return 'Mystery Lot';
       case 'ACCESSORY_BUYER':
         return 'Accessory Buyer';
+      case 'TICKET_PICKUP':
+        return 'Ticket Pickup';
     }
   }
   switch (type) {
@@ -1254,6 +1288,8 @@ export function getLocalizedRoleText(
       return 'Toplu Mezat';
     case 'ACCESSORY_BUYER':
       return 'Aksesuar Alıcısı';
+    case 'TICKET_PICKUP':
+      return 'Emanet Teslim';
   }
 }
 

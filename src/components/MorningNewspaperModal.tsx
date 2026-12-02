@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import {
   CheckCircle2,
   Coffee,
+  CreditCard,
   Flame,
   Newspaper,
   Sparkles,
@@ -11,12 +12,13 @@ import {
   TrendingUp,
   Truck,
 } from 'lucide-react';
-import { formatTRY } from '../game/engine';
+import { formatTRY, getSeasonalMarketPhase } from '../game/engine';
 import { getLocalizedNews, getLocalizedQuest, useLanguage } from '../game/i18n';
 import {
   DailyMarketEvent,
   DailyQuest,
   FlashWholesaleDeal,
+  InstallmentPaymentLog,
 } from '../game/types';
 
 interface MorningNewspaperModalProps {
@@ -24,8 +26,11 @@ interface MorningNewspaperModalProps {
   news: DailyMarketEvent;
   quests: DailyQuest[];
   shopRank: string;
+  fxRate?: number;
+  fxPrevRate?: number;
   flashWholesaleDeal?: FlashWholesaleDeal | null;
   morningNotifications?: string[];
+  todayInstallmentLogs?: InstallmentPaymentLog[];
   isMidDayReview?: boolean;
   onClose: () => void;
 }
@@ -35,13 +40,18 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
   news,
   quests,
   shopRank,
+  fxRate = 34.5,
+  fxPrevRate = 34.5,
   flashWholesaleDeal = null,
   morningNotifications = [],
+  todayInstallmentLogs = [],
   isMidDayReview = false,
   onClose,
 }) => {
   const { lang, bi } = useLanguage();
   const locNews = getLocalizedNews(news, lang);
+  const fxDelta = fxRate - fxPrevRate;
+  const seasonal = getSeasonalMarketPhase(day);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -80,9 +90,22 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
               </h1>
               <Coffee className="w-3 h-3 text-[#B45309] shrink-0" />
             </div>
-            <span className="font-semibold text-[#171A1F] truncate max-w-[120px]">
-              {shopRank}
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span
+                className={`rounded px-1.5 py-0.2 font-mono text-[9px] font-extrabold ${
+                  fxDelta > 0.05
+                    ? 'bg-emerald-800/15 text-emerald-900'
+                    : fxDelta < -0.05
+                    ? 'bg-rose-800/15 text-rose-900'
+                    : 'bg-[#171A1F]/10 text-[#171A1F]'
+                }`}
+              >
+                ${fxRate.toFixed(2)} {fxDelta > 0.05 ? '▲' : fxDelta < -0.05 ? '▼' : '·'}
+              </span>
+              <span className="font-semibold text-[#171A1F] truncate max-w-[100px] hidden sm:inline">
+                {shopRank}
+              </span>
+            </div>
           </div>
         </header>
 
@@ -92,22 +115,84 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
             {/* LEFT COLUMN: Headline + Market Effect + Flash Deal / Deliveries */}
             <div className="sm:col-span-7 flex flex-col justify-between gap-1.5 min-h-0">
               <div className="space-y-1.5">
-                {morningNotifications.length > 0 && !isMidDayReview && (
-                  <div className="rounded-lg border border-emerald-800/35 bg-emerald-900/10 px-2 py-1 space-y-0.5">
-                    <div className="inline-flex items-center gap-1 text-[9.5px] font-mono font-extrabold text-emerald-900">
-                      <Truck className="w-3 h-3" />
-                      <span>{bi('SABAH TESLİMATLARI', 'MORNING DELIVERIES')}</span>
-                    </div>
-                    {morningNotifications.slice(0, 2).map((note, idx) => (
-                      <div
-                        key={idx}
-                        className="text-[10px] font-semibold text-[#182920] leading-tight truncate"
-                      >
-                        • {note}
+                {todayInstallmentLogs.length > 0 && !isMidDayReview && (() => {
+                  const totalIn = todayInstallmentLogs.reduce((s, l) => s + l.amount, 0);
+                  return (
+                    <div className="rounded-lg border-2 border-emerald-700/55 bg-emerald-800/15 px-2 py-1 space-y-0.5">
+                      <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono font-extrabold text-emerald-950">
+                        <span className="inline-flex items-center gap-1">
+                          <CreditCard className="w-3 h-3 text-emerald-800" />
+                          <span>{bi('SABAH TAKSİT TAHSİLATI', 'INSTALLMENT PAYOUTS')}</span>
+                        </span>
+                        <span className="rounded bg-emerald-700 px-1.5 py-0.2 text-white">
+                          +{formatTRY(totalIn)}
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                )}
+                      {todayInstallmentLogs.slice(0, 3).map((log) => (
+                        <div
+                          key={log.id}
+                          className="flex items-center justify-between gap-1 text-[9.5px] font-semibold text-emerald-950 leading-tight"
+                        >
+                          <span className="truncate">
+                            • {log.customerName} ({log.deviceName})
+                          </span>
+                          <span className="font-mono font-extrabold shrink-0">
+                            +{formatTRY(log.amount)}
+                            {log.completed ? ' ✓' : ` (${log.remainingDaysAfter}g)`}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+                {morningNotifications.length > 0 && !isMidDayReview && (() => {
+                  const hasCritical = morningNotifications.some(
+                    (n) =>
+                      n.startsWith('POLİS TUTANAĞI') ||
+                      n.startsWith('Maliye') ||
+                      n.startsWith('SENET GECİKTİ') ||
+                      n.startsWith('SENET VADESİ')
+                  );
+                  return (
+                    <div
+                      className={`rounded-lg border px-2 py-1 space-y-0.5 ${
+                        hasCritical
+                          ? 'border-rose-800/45 bg-rose-900/12'
+                          : 'border-emerald-800/35 bg-emerald-900/10'
+                      }`}
+                    >
+                      <div
+                        className={`inline-flex items-center gap-1 text-[9.5px] font-mono font-extrabold ${
+                          hasCritical ? 'text-rose-900' : 'text-emerald-900'
+                        }`}
+                      >
+                        <Truck className="w-3 h-3" />
+                        <span>
+                          {hasCritical
+                            ? bi('SABAH BİLDİRİMLERİ', 'MORNING ALERTS')
+                            : bi('SABAH TESLİMATLARI', 'MORNING DELIVERIES')}
+                        </span>
+                      </div>
+                      {morningNotifications.slice(0, 3).map((note, idx) => {
+                        const isCrit =
+                          note.startsWith('POLİS TUTANAĞI') ||
+                          note.startsWith('Maliye') ||
+                          note.startsWith('SENET GECİKTİ') ||
+                          note.startsWith('SENET VADESİ');
+                        return (
+                          <div
+                            key={idx}
+                            className={`text-[9.5px] font-semibold leading-tight line-clamp-2 ${
+                              isCrit ? 'text-rose-950 font-bold' : 'text-[#182920]'
+                            }`}
+                          >
+                            • {note}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
                 <div>
                   <div className="inline-flex items-center gap-1 text-[9.5px] font-mono font-bold tracking-wider text-[#B45309]">
@@ -136,6 +221,33 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
                 <div className={`rounded-md border px-2 py-0.5 text-[9.5px] font-bold ${effectTone}`}>
                   {bi('Piyasa Etkisi', 'Market Effect')}: {locNews.effectSummary}
                 </div>
+
+                {/* Seasonal Market Cycle (Active Wave or 1-3 Day Advance Forecast) */}
+                {seasonal.active ? (
+                  <div className="rounded-lg border border-amber-700/45 bg-amber-500/20 px-2 py-1">
+                    <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono font-extrabold text-amber-950">
+                      <span>{bi(seasonal.badgeTr, seasonal.badgeEn)} · {bi(seasonal.titleTr, seasonal.titleEn)}</span>
+                      <span className="shrink-0">{bi(`${seasonal.daysLeft}g kaldı`, `${seasonal.daysLeft}d left`)}</span>
+                    </div>
+                    <div className="text-[9.5px] font-semibold text-[#231B0E] leading-tight mt-0.5">
+                      {bi(seasonal.summaryTr, seasonal.summaryEn)}
+                    </div>
+                  </div>
+                ) : seasonal.upcomingInDays && seasonal.upcomingInDays <= 3 && seasonal.upcomingTitleTr ? (
+                  <div className="rounded-lg border border-sky-800/35 bg-sky-900/10 px-2 py-1">
+                    <div className="flex items-center justify-between gap-1 text-[9px] font-mono font-extrabold text-sky-950">
+                      <span>
+                        📅 {bi('YAKLAŞAN DÖNEM', 'UPCOMING WAVE')}: {bi(seasonal.upcomingTitleTr, seasonal.upcomingTitleEn ?? seasonal.upcomingTitleTr)}
+                      </span>
+                      <span className="shrink-0">
+                        {bi(`${seasonal.upcomingInDays} gün sonra`, `in ${seasonal.upcomingInDays}d`)}
+                      </span>
+                    </div>
+                    <div className="text-[9px] font-semibold text-[#162736] leading-tight mt-0.5">
+                      {bi(seasonal.upcomingTipTr ?? '', seasonal.upcomingTipEn ?? '')}
+                    </div>
+                  </div>
+                ) : null}
 
                 {flashWholesaleDeal && (
                   <div className="rounded-lg border border-rose-800/45 bg-rose-900/12 px-2 py-1.5">

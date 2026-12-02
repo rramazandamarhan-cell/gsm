@@ -30,7 +30,9 @@ export type DefectId =
   | 'imei_unregistered'
   | 'liquid_damage'
   | 'camera_fog'
-  | 'cosmetic_worn';
+  | 'cosmetic_worn'
+  | 'charging_port_loose'
+  | 'speaker_muffled';
 
 export interface DefectDefinition {
   id: DefectId;
@@ -115,6 +117,29 @@ export interface PhoneDevice {
   lastRepairQuality?: RepairQuality;
   /** Tracks whether each repaired defect used an OEM stocked part or an emergency service part */
   repairedPartOrigins?: Partial<Record<DefectId, 'OEM_STOCK' | 'SERVICE_PART'>>;
+  /** Stolen / suspicious receiptless phone check & delayed police seizure */
+  isStolenSuspect?: boolean;
+  receiptChecked?: boolean;
+  stolenExposed?: boolean;
+  policeSeizureDay?: number;
+  /** Neighbor merchant consignment device */
+  isConsigned?: boolean;
+  consignmentOwnerCost?: number;
+  consignmentOwnerName?: string;
+  /** Selected replacement part tier used on this phone */
+  partQualityUsed?: PartQualityTier;
+  /** True after Workshop cosmetic detailing & chassis renewal ("Sıfır Ayarında") */
+  cosmeticRefurbished?: boolean;
+  /** True after passing pre-delivery 5s QC bench test (Ammeter + Touch + Audio) */
+  qcTested?: boolean;
+  /** True when seller presented ID and signed the 2nd-hand purchase contract (protects against police seizure) */
+  contractSigned?: boolean;
+  /** True if previous owner's aCloud / Google FRP lock is still active on this device */
+  accountLocked?: boolean;
+  /** True once the player attempted calling the seller to remotely unlock aCloud/FRP */
+  accountLockAttempted?: boolean;
+  /** Remaining cellular network days for UNREGISTERED_OVERSEAS IMEI phones (resets to 15 every 15-day New Year cycle) */
+  overseasDaysLeft?: number;
 }
 
 export type AccessoryId =
@@ -212,6 +237,7 @@ export type EncounterType =
   | 'WARRANTY_CLAIM'
   | 'DATA_RECOVERY'
   | 'EXPRESS_REPAIR'
+  | 'TICKET_PICKUP'
   | 'BULK_AUCTION'
   | 'ACCESSORY_BUYER';
 
@@ -278,6 +304,42 @@ export interface CustomerReview {
 }
 
 export type RepairQuality = 'MASTER' | 'STANDARD' | 'ROUGH';
+
+export type PartQualityTier = 'AFTERMARKET' | 'OEM_PULLED' | 'GENUINE_SERVICE';
+
+export interface PartQualitySpec {
+  id: PartQualityTier;
+  labelTr: string;
+  labelEn: string;
+  shortTr: string;
+  shortEn: string;
+  descTr: string;
+  descEn: string;
+  costMultiplier: number;
+  payoutMultiplier: number;
+  valueMultiplier: number;
+  comebackRiskDelta: number;
+  repBonus: number;
+}
+
+export interface RepairTicket {
+  id: string;
+  ticketCode: string;
+  customerName: string;
+  archetypeId: CustomerArchetypeId;
+  portraitPath: string;
+  device: PhoneDevice;
+  defectIds: DefectId[];
+  agreedPayout: number;
+  partCost: number;
+  acceptedDay: number;
+  dueDay: number;
+  status: 'PENDING_REPAIR' | 'READY';
+  repairQuality?: RepairQuality;
+  partQualityUsed?: PartQualityTier;
+  qcTested?: boolean;
+  lateDiscountApplied?: boolean;
+}
 
 export type RadioStationId = 'OFF' | 'ARABESK' | 'POP90';
 
@@ -347,6 +409,14 @@ export interface SoldPhoneRecord {
   partBreakdown?: DevicePartReportRow[];
   craftsmanNote?: string;
   warrantyPresented?: boolean;
+  /** True if sold phone was an unchecked stolen/receiptless device */
+  wasStolen?: boolean;
+  /** In-game day when police trace the IMEI back to the shop */
+  policeSeizureDay?: number;
+  /** True once police trace refund/penalty has been resolved */
+  policeSeizureResolved?: boolean;
+  /** Replacement part quality grade used if repaired */
+  partQualityUsed?: PartQualityTier;
 }
 
 export type PlaystyleType =
@@ -371,6 +441,9 @@ export interface CustomerFaultReport {
 export interface DataRecoveryJob {
   title: string;
   story: string;
+  jobKind?: 'DATA_RECOVERY' | 'FRP_UNLOCK' | 'FIRMWARE_FLASH';
+  wipeRisk?: boolean;
+  perfectTipBonus?: number;
   softwareCost: number;
   softwarePayout: number;
   softwareSuccessRate: number;
@@ -446,8 +519,39 @@ export interface CustomerEncounter {
   postBuySurpriseAlert?: string;
   /** True if player honestly disclosed repaired parts / overseas IMEI to the buyer */
   buyerDisclosed?: boolean;
+  /** Returning regular / referral & neighborhood gossip note */
+  referralNote?: string;
+  /** Hidden secondary fault discovered when opening device during Express Repair */
+  secondaryHiddenDefectId?: DefectId;
+  secondaryDefectCost?: number;
+  secondaryDefectExtraPayout?: number;
+  secondaryApprovalStatus?:
+    | 'UNOPENED'
+    | 'DISCOVERED'
+    | 'APPROVED'
+    | 'DECLINED_BY_CUSTOMER'
+    | 'SKIPPED';
   /** ID of the SoldPhoneRecord / Garanti Belgesi issued when this deal closed */
   deliveredCertificateId?: string;
+  /** Customer's preferred replacement part tier for EXPRESS_REPAIR */
+  customerPreferredPart?: PartQualityTier;
+  /** Linked RepairTicket ID for TICKET_PICKUP encounters */
+  repairTicketId?: string;
+  /** Second-hand ID & purchase contract check state on SELLER encounters */
+  idContractChecked?: boolean;
+  contractSigned?: boolean;
+  sellerRefusedId?: boolean;
+  sellerRefusalResolved?: boolean;
+  sellerRefusalDiscountPct?: number;
+  /** aCloud / Google FRP account sign-out check state on SELLER encounters */
+  accountLockChecked?: boolean;
+  accountLockExposed?: boolean;
+  /** Number of installment days agreed on BUYER / TRADE_IN deals (3, 6, 9, or 12 days) */
+  installmentPlanDays?: number;
+  /** Term surcharge / vade farkı rate applied based on installment days (e.g. 0.08, 0.15, 0.24, 0.34) */
+  installmentVadeRate?: number;
+  /** Upfront cash down-payment ratio (e.g. 0.40 for 3d, 0.30 for 6d, 0.25 for 9d, 0.20 for 12d) */
+  installmentDownRatio?: number;
 }
 
 export type UpgradeId =
@@ -471,7 +575,9 @@ export type UpgradeId =
   | 'barcode_automation'
   | 'cloud_crm'
   | 'clean_room_lab'
-  | 'vip_concierge';
+  | 'vip_concierge'
+  | 'ai_appraisal_scanner'
+  | 'express_repair_desk';
 
 export interface ShopUpgrade {
   id: UpgradeId;
@@ -689,6 +795,59 @@ export interface PendingWholesaleOrder {
   wholesaleCost: number;
   daysRemaining: number;
   totalDays: number;
+  isPreOrder?: boolean;
+}
+
+export type MarketSupplyWaveKind = 'FX_DIP' | 'FX_SURGE' | 'CHIP_SHORTAGE' | 'NORMAL';
+
+export interface MarketSupplyWave {
+  id: string;
+  kind: MarketSupplyWaveKind;
+  title: string;
+  description: string;
+  wholesaleMultiplier: number;
+  retailMultiplier: number;
+  daysRemaining: number;
+}
+
+export interface WholesaleCreditTab {
+  id: string;
+  itemLabel: string;
+  amount: number;
+  createdDay: number;
+  dueDay: number;
+  overdueDays?: number;
+}
+
+export interface SpecialCustomerOrder {
+  id: string;
+  customerName: string;
+  specId: string;
+  brand: string;
+  model: string;
+  minBattery: number;
+  bonusPct: number;
+  createdDay: number;
+  expiresDay: number;
+  noteTr: string;
+  noteEn: string;
+}
+
+export interface NeighborhoodGossipState {
+  score: number; // -3 to +3
+  headline: string;
+  lastUpdatedDay: number;
+}
+
+export interface NeighborConsignmentOffer {
+  id: string;
+  specId: string;
+  ownerName: string;
+  depositCost: number;
+  ownerShare: number;
+  retailEstimate: number;
+  dayOffered: number;
+  accepted: boolean;
 }
 
 export interface StaffRepairJob {
@@ -711,7 +870,8 @@ export type DailyQuestKind =
   | 'BUY_BARGAIN'
   | 'INSPECT_FULL'
   | 'SELL_ACCESSORY'
-  | 'SELL_BRAND_NEW';
+  | 'SELL_BRAND_NEW'
+  | 'COMPLETE_TRADE_IN';
 
 export interface DailyQuest {
   id: string;
@@ -767,6 +927,8 @@ export interface InspectionOverlayData {
   categoryLabel: string;
   deviceName: string;
   foundDefects: DefectId[];
+  /** True when BTK/IMEI check just exposed a stolen/receiptless device */
+  stolenAlert?: boolean;
 }
 
 // === EMPIRE, ONLINE CLASSIFIEDS, AUCTION, BRANCHES, BANK, MUSEUM ===
@@ -1102,8 +1264,12 @@ export interface AdMonetizationState {
   totalInterstitialsShown: number;
 }
 
+export type ShopSignColor = 'amber' | 'sky' | 'emerald' | 'rose';
+
 export interface ShopState {
   day: number;
+  shopName?: string;
+  shopSignColor?: ShopSignColor;
   cash: number;
   reputation: number;
   xp: number;
@@ -1217,6 +1383,130 @@ export interface ShopState {
   activeDrama?: EsnafDramaState | null;
   completedDramaIds?: string[];
   lastDramaDay?: number;
+  /** Rotating 7-day high-reward Haftalık Pasaj Görevleri */
+  weeklyChallenges?: DailyQuest[];
+  weeklyCycleNumber?: number;
+  /** Multi-day FX / Chip supply wave affecting brand-new wholesale & retail */
+  marketSupplyWave?: MarketSupplyWave | null;
+  /** Word-of-mouth neighborhood reputation momentum (-3 to +3) */
+  neighborhoodGossip?: NeighborhoodGossipState;
+  /** Daily neighbor merchant consignment offer (rare phone for small deposit) */
+  neighborConsignmentOffer?: NeighborConsignmentOffer | null;
+  neighborPartsBorrowedToday?: number;
+  /** Overnight customer repair tickets stored on the shop's Emanet Rafı */
+  repairTickets?: RepairTicket[];
+  nextTicketNumber?: number;
+  /** Daily real-world calendar Mystery Supply Crate tracking (YYYY-MM-DD) */
+  dailyCrateOpenedDateStr?: string;
+  dailyCrateBonusDateStr?: string;
+  /** Infinite repeating 10-tier Esnaf Sezon Bileti (Season Pass) progression (legacy save compat) */
+  seasonNumber?: number;
+  seasonPoints?: number;
+  claimedSeasonTiers?: number[];
+  /** Live USD/TRY market exchange rate & daily history */
+  fxRate?: number;
+  fxPrevRate?: number;
+  fxHistory?: number[];
+  /** Wholesaler 3-day credit ledger (Toptancı Senet / Veresiye Defteri) */
+  wholesaleCreditTabs?: WholesaleCreditTab[];
+  wholesaleCreditLimit?: number;
+  wholesaleTrustCount?: number;
+  /** Multi-day named customer phone sourcing requests (Özel Müşteri Siparişleri) */
+  specialOrders?: SpecialCustomerOrder[];
+  /** Multi-day corporate bulk procurement orders (Kurumsal / Toplu Şirket Siparişleri) */
+  corporateOrders?: CorporateFleetOrder[];
+  /** Pending daily installment payouts owed by customers who bought on an installment plan */
+  pendingInstallments?: PendingInstallmentReceivable[];
+  /** Log of daily installment payouts received each morning */
+  installmentHistory?: InstallmentPaymentLog[];
+  /** Total installment cash collected on the morning of the current day */
+  lastMorningInstallmentCollected?: number;
+}
+
+export interface CorporateFleetOrder {
+  id: string;
+  companyName: string;
+  contactName: string;
+  tier: PhoneTier;
+  tierLabelTr: string;
+  tierLabelEn: string;
+  requiredCount: number;
+  deliveredCount: number;
+  accumulatedValue: number;
+  bonusRatio: number;
+  createdDay: number;
+  expiresDay: number;
+}
+
+export interface PendingInstallmentReceivable {
+  id: string;
+  customerName: string;
+  deviceName: string;
+  remainingDays: number;
+  dailyAmount: number;
+  totalAmount: number;
+  planDays?: number;
+  vadeRate?: number;
+  soldDay?: number;
+  totalPayoutDays?: number;
+}
+
+export interface InstallmentPaymentLog {
+  id: string;
+  day: number;
+  customerName: string;
+  deviceName: string;
+  amount: number;
+  remainingDaysAfter: number;
+  completed: boolean;
+}
+
+export interface SeasonalMarketPhase {
+  id: 'NORMAL' | 'BAYRAM' | 'BACK_TO_SCHOOL' | 'PRE_TAX_HIKE' | 'NEW_YEAR_IMEI';
+  active: boolean;
+  titleTr: string;
+  titleEn: string;
+  summaryTr: string;
+  summaryEn: string;
+  badgeTr: string;
+  badgeEn: string;
+  daysLeft: number;
+  upcomingInDays?: number;
+  upcomingTitleTr?: string;
+  upcomingTitleEn?: string;
+  upcomingTipTr?: string;
+  upcomingTipEn?: string;
+  brandNewMult: number;
+  entryMidMult: number;
+  flagshipMult: number;
+  overseasMult: number;
+  accessoryDemandMult: number;
+}
+
+export interface SeasonPassTierSpec {
+  tier: number;
+  requiredPoints: number;
+  titleTr: string;
+  titleEn: string;
+  cash?: number;
+  xp?: number;
+  rep?: number;
+  parts?: Partial<Record<SparePartId, number>>;
+  bonusPhone?: boolean;
+}
+
+export interface DailyCrateOutcome {
+  kind: 'CASH' | 'PARTS' | 'REP_XP' | 'RARE_PHONE';
+  titleTr: string;
+  titleEn: string;
+  subtitleTr: string;
+  subtitleEn: string;
+  cash?: number;
+  xp?: number;
+  rep?: number;
+  partId?: SparePartId;
+  partQty?: number;
+  phone?: PhoneDevice;
 }
 
 export interface FloatingFeedback {

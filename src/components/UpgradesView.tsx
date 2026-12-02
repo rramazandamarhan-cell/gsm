@@ -127,6 +127,8 @@ const UPGRADE_ICONS: Record<UpgradeId, React.ReactNode> = {
   cloud_crm: <Cloud className="w-4 h-4 text-sky-300" />,
   clean_room_lab: <FlaskConical className="w-4 h-4 text-teal-300" />,
   vip_concierge: <Crown className="w-4 h-4 text-amber-400" />,
+  ai_appraisal_scanner: <Calculator className="w-4 h-4 text-cyan-300" />,
+  express_repair_desk: <Zap className="w-4 h-4 text-emerald-300" />,
 };
 
 const ALL_TIERS: ShopTier[] = [1, 2, 3, 4, 5, 6];

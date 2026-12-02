@@ -34,7 +34,7 @@ export type AdPlacement = RewardedAdPlacement | 'END_OF_DAY_INTERSTITIAL';
 
 export interface ActiveWebAdSession {
   id: string;
-  mode: 'REWARDED_CONFIRM' | 'REWARDED' | 'INTERSTITIAL';
+  mode: 'REWARDED_CONFIRM' | 'LOADING' | 'REWARDED' | 'INTERSTITIAL';
   placement: AdPlacement;
   durationSec: number;
   rewardLabelTr: string;
@@ -254,16 +254,12 @@ let nativeAdInFlight = false;
 let rewardedPrepared = false;
 let rewardedPreparedAtMonoMs: number | null = null;
 let rewardedLoadPromise: Promise<boolean> | null = null;
-let rewardedRetryCount = 0;
-let rewardedRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let rewardedLastEvent = 'idle';
 let rewardedLastError: string | null = null;
 
 let interstitialPrepared = false;
 let interstitialPreparedAtMonoMs: number | null = null;
 let interstitialLoadPromise: Promise<boolean> | null = null;
-let interstitialRetryCount = 0;
-let interstitialRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let interstitialLastEvent = 'idle';
 let interstitialLastError: string | null = null;
 
@@ -745,7 +741,6 @@ async function attachNativeAdListeners(): Promise<void> {
     await AdMob.addListener(InterstitialAdPluginEvents.Loaded, (info) => {
       interstitialPrepared = true;
       interstitialPreparedAtMonoMs = getMonotonicNowMs();
-      interstitialRetryCount = 0;
       interstitialLastEvent = 'loaded';
       interstitialLastError = null;
       logAdInfo('interstitial:onAdLoaded', { adUnitId: info?.adUnitId });
@@ -796,7 +791,6 @@ async function attachNativeAdListeners(): Promise<void> {
     await AdMob.addListener(RewardAdPluginEvents.Loaded, (info) => {
       rewardedPrepared = true;
       rewardedPreparedAtMonoMs = getMonotonicNowMs();
-      rewardedRetryCount = 0;
       rewardedLastEvent = 'loaded';
       rewardedLastError = null;
       logAdInfo('rewarded:onAdLoaded', { adUnitId: info?.adUnitId });
@@ -906,14 +900,12 @@ function handleAppForegroundResume(): void {
     longBackground,
   });
 
-  rewardedRetryCount = 0;
-  interstitialRetryCount = 0;
   bannerRetryCount = 0;
 
+  // High Show-Rate policy: do NOT speculatively preload fullscreen ads on every app resume.
+  // Fullscreen ads load on-demand (rewarded) or right before an eligible day end (interstitial).
   void initializeAdService().then((ready) => {
     if (!ready || isAdFlowBusy() || !isDeviceOnline()) return;
-    if (!rewardedPrepared) void preloadRewardedAd();
-    if (!interstitialPrepared) void preloadInterstitialAd();
     if (bannerWanted) {
       if (!bannerMounted || !bannerVisible) {
         void showBannerAd();
@@ -976,40 +968,12 @@ function attachOnlineRecoveryListener(): void {
   window.addEventListener('online', () => {
     if (!isNativeAdPlatform()) return;
     logAdInfo('network:online_recovered');
-    rewardedRetryCount = 0;
-    interstitialRetryCount = 0;
     bannerRetryCount = 0;
     void initializeAdService().then((ready) => {
       if (!ready || isAdFlowBusy()) return;
-      if (!rewardedPrepared) void preloadRewardedAd();
-      if (!interstitialPrepared) void preloadInterstitialAd();
       if (bannerWanted && (!bannerMounted || !bannerVisible)) void showBannerAd();
     });
   });
-}
-
-function scheduleRewardedRetry(): void {
-  if (rewardedRetryTimer || rewardedRetryCount >= RETRY_DELAYS_MS.length) return;
-  const delay = RETRY_DELAYS_MS[rewardedRetryCount];
-  rewardedRetryCount += 1;
-  rewardedRetryTimer = setTimeout(() => {
-    rewardedRetryTimer = null;
-    if (adMobInitialized && isDeviceOnline() && !rewardedPrepared) {
-      void preloadRewardedAd();
-    }
-  }, delay);
-}
-
-function scheduleInterstitialRetry(): void {
-  if (interstitialRetryTimer || interstitialRetryCount >= RETRY_DELAYS_MS.length) return;
-  const delay = RETRY_DELAYS_MS[interstitialRetryCount];
-  interstitialRetryCount += 1;
-  interstitialRetryTimer = setTimeout(() => {
-    interstitialRetryTimer = null;
-    if (adMobInitialized && isDeviceOnline() && !interstitialPrepared) {
-      void preloadInterstitialAd();
-    }
-  }, delay);
 }
 
 function scheduleBannerRetry(): void {
@@ -1063,7 +1027,6 @@ export async function preloadRewardedAd(): Promise<boolean> {
       );
       rewardedPrepared = true;
       rewardedPreparedAtMonoMs = getMonotonicNowMs();
-      rewardedRetryCount = 0;
       rewardedLastError = null;
       return true;
     } catch (err) {
@@ -1072,7 +1035,6 @@ export async function preloadRewardedAd(): Promise<boolean> {
       rewardedLastEvent = 'failed_to_load';
       rewardedLastError = formatErrorDetail(err);
       logAdWarn('rewarded:prepare_failed', err);
-      scheduleRewardedRetry();
       return false;
     } finally {
       rewardedLoadPromise = null;
@@ -1114,7 +1076,6 @@ export async function preloadInterstitialAd(): Promise<boolean> {
       );
       interstitialPrepared = true;
       interstitialPreparedAtMonoMs = getMonotonicNowMs();
-      interstitialRetryCount = 0;
       interstitialLastError = null;
       return true;
     } catch (err) {
@@ -1123,7 +1084,6 @@ export async function preloadInterstitialAd(): Promise<boolean> {
       interstitialLastEvent = 'failed_to_load';
       interstitialLastError = formatErrorDetail(err);
       logAdWarn('interstitial:prepare_failed', err);
-      scheduleInterstitialRetry();
       return false;
     } finally {
       interstitialLoadPromise = null;
@@ -1131,6 +1091,30 @@ export async function preloadInterstitialAd(): Promise<boolean> {
   })();
 
   return interstitialLoadPromise;
+}
+
+/**
+ * Just-In-Time (JIT) Interstitial Preload:
+ * Call only right before an end-of-day transition (e.g., when serving the final customer of the day).
+ * Sends ZERO ad requests unless the current day actually qualifies for an interstitial right now,
+ * keeping AdMob Show Rate high and eliminating wasted speculative requests.
+ */
+export function warmInterstitialIfEligible(
+  completedDay: number,
+  adState?: Partial<AdMonetizationState>,
+  adsRemoved = false
+): void {
+  if (!isNativeAdPlatform() || !isDeviceOnline() || isAdFlowBusy()) return;
+  if (interstitialPrepared && !isPreloadExpired(interstitialPreparedAtMonoMs)) return;
+  if (interstitialLoadPromise) return;
+  if (!shouldShowEndOfDayInterstitial(completedDay, adState, adsRemoved)) return;
+
+  void initializeAdService().then((ready) => {
+    if (!ready || !isDeviceOnline() || isAdFlowBusy()) return;
+    if (interstitialPrepared && !isPreloadExpired(interstitialPreparedAtMonoMs)) return;
+    if (!shouldShowEndOfDayInterstitial(completedDay, adState, adsRemoved)) return;
+    void preloadInterstitialAd();
+  });
 }
 
 /**
@@ -1321,11 +1305,10 @@ export async function initializeAdService(): Promise<boolean> {
         })();
       }
 
-      // Give Android's async MobileAds.initialize a brief settle beat before preloading
+      // Give Android's async MobileAds.initialize a brief settle beat; only restore Banner if requested.
+      // Fullscreen ads (Rewarded / Interstitial) load Just-In-Time for maximum AdMob Show Rate.
       setTimeout(() => {
         if (!adMobInitialized || !isDeviceOnline()) return;
-        void preloadRewardedAd();
-        void preloadInterstitialAd();
         if (bannerWanted && !bannerMounted && !isAdFlowBusy()) {
           void showBannerAd();
         }
@@ -1648,22 +1631,45 @@ export async function showRewardedAd(opts: {
       nativeAdInFlight = true;
       soundFX.setAdSuspended(true);
       try {
-        const prepared = rewardedPrepared ? true : await preloadRewardedAd();
+        const hasFreshRewarded =
+          rewardedPrepared && !isPreloadExpired(rewardedPreparedAtMonoMs);
+        if (!hasFreshRewarded) {
+          webAdListener?.({
+            id: `ad_loading_${Date.now()}`,
+            mode: 'LOADING',
+            placement: opts.placement,
+            durationSec: 0,
+            rewardLabelTr: opts.rewardLabelTr,
+            rewardLabelEn: opts.rewardLabelEn,
+            detailTr: opts.detailTr,
+            detailEn: opts.detailEn,
+            multiplierBadge: opts.multiplierBadge,
+            resolve: () => {},
+          });
+        }
+        const prepared = hasFreshRewarded ? true : await preloadRewardedAd();
+        webAdListener?.(null);
         if (!prepared) {
+          adStatusListener?.({
+            code: 'LOAD_FAILED',
+            messageTr: 'Şu an uygun reklam bulunamadı, birazdan tekrar dene.',
+            messageEn: 'No ad is available right now. Please try again shortly.',
+          });
           return false;
         }
         rewardedPrepared = false;
+        rewardedPreparedAtMonoMs = null;
         return await presentNativeRewardedAd();
       } catch (err) {
+        webAdListener?.(null);
         rewardedPrepared = false;
+        rewardedPreparedAtMonoMs = null;
         logAdWarn('rewarded:unexpected_error', err);
         return false;
       } finally {
+        webAdListener?.(null);
         soundFX.setAdSuspended(false);
         nativeAdInFlight = false;
-        setTimeout(() => {
-          void preloadRewardedAd();
-        }, 600);
       }
     }
 
@@ -1784,7 +1790,9 @@ export async function maybeShowEndOfDayInterstitial(
       nativeAdInFlight = true;
       soundFX.setAdSuspended(true);
       try {
-        const prepared = interstitialPrepared ? true : await preloadInterstitialAd();
+        const hasFreshInterstitial =
+          interstitialPrepared && !isPreloadExpired(interstitialPreparedAtMonoMs);
+        const prepared = hasFreshInterstitial ? true : await preloadInterstitialAd();
         if (!prepared) {
           return {
             shown: false,
@@ -1793,6 +1801,7 @@ export async function maybeShowEndOfDayInterstitial(
           };
         }
         interstitialPrepared = false;
+        interstitialPreparedAtMonoMs = null;
         const shown = await presentNativeInterstitialAd();
         if (!shown) {
           return {
@@ -1804,6 +1813,7 @@ export async function maybeShowEndOfDayInterstitial(
         return commitInterstitialTimer();
       } catch (err) {
         interstitialPrepared = false;
+        interstitialPreparedAtMonoMs = null;
         logAdWarn('interstitial:unexpected_error', err);
         return {
           shown: false,
@@ -1813,9 +1823,6 @@ export async function maybeShowEndOfDayInterstitial(
       } finally {
         soundFX.setAdSuspended(false);
         nativeAdInFlight = false;
-        setTimeout(() => {
-          void preloadInterstitialAd();
-        }, 600);
       }
     }
 

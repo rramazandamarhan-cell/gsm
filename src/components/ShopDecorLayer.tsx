@@ -8,6 +8,7 @@ import {
   NegotiationTone,
   PhoneDevice,
   RadioStationId,
+  ShopSignColor,
   ShopTier,
   StoreEventVisualKind,
   UpgradeId,
@@ -22,6 +23,8 @@ export interface WaitingCustomerPreview {
 }
 
 interface ShopDecorLayerProps {
+  shopName?: string;
+  shopSignColor?: ShopSignColor;
   shopTier: ShopTier;
   activeDecorations: DecorationId[];
   upgrades?: UpgradeId[];
@@ -112,6 +115,8 @@ const SteamingTeaGlassSVG: React.FC<{ size?: 'sm' | 'md'; delay?: number }> = ({
 };
 
 export const ShopDecorLayer: React.FC<ShopDecorLayerProps> = ({
+  shopName,
+  shopSignColor = 'amber',
   shopTier,
   activeDecorations,
   upgrades = [],
@@ -151,7 +156,16 @@ export const ShopDecorLayer: React.FC<ShopDecorLayerProps> = ({
   const hasCleanRoom = upgrades.includes('clean_room_lab');
   const hasEspressoBar = upgrades.includes('espresso_bar');
   const hasCloudCrm = upgrades.includes('cloud_crm');
+  const hasTeaSamovar = upgrades.includes('tea_samovar');
+  const hasDisplayCabinet = upgrades.includes('display_cabinet');
+  const hasPartsWholesale = upgrades.includes('parts_wholesale');
+  const hasUltrasonic = upgrades.includes('ultrasonic_cleaner');
+  const hasLaserBackglass = upgrades.includes('laser_backglass');
+  const hasVipConcierge = upgrades.includes('vip_concierge');
+  const hasAiScanner = upgrades.includes('ai_appraisal_scanner');
+  const hasExpressDesk = upgrades.includes('express_repair_desk');
   const ownedPermits: { id: UpgradeId; label: string; color: string }[] = [
+    { id: 'spare_parts_license', label: 'PARÇA YETKİ', color: '#2DD4BF' },
     { id: 'accessory_license', label: 'AKSESUAR', color: '#34D399' },
     { id: 'classifieds_license', label: 'SARI İLAN', color: '#FBBF24' },
     { id: 'auction_license', label: 'İHALE', color: '#F97316' },
@@ -304,19 +318,50 @@ export const ShopDecorLayer: React.FC<ShopDecorLayerProps> = ({
         </motion.div>
       )}
 
-      {/* DECORATION: Nostalgic Enamel/Neon GSM Signboard */}
-      {hasSign && (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.92 }}
-          animate={{ opacity: 0.85, scale: 1 }}
-          transition={{ duration: 0.35 }}
-          className="flex absolute top-8 left-1/2 -translate-x-1/2 items-center gap-2 rounded-lg border border-amber-400/50 bg-[#1B1610]/85 px-3 py-0.5 shadow-[0_0_20px_rgba(245,158,11,0.28)]"
-        >
-          <span className="font-display text-[9px] sm:text-[10.5px] font-extrabold tracking-[0.2em] text-amber-300 whitespace-nowrap">
-            GSM SIMULATOR · {tierInfo.name.toUpperCase()} · 1998
-          </span>
-        </motion.div>
-      )}
+      {/* CUSTOM SHOP SIGNBOARD (Always visible once named, upgraded with Vintage Enamel frame) */}
+      {(hasSign || Boolean(shopName?.trim())) && (() => {
+        const signTitle = (shopName?.trim() || 'PASAJ GSM').toUpperCase();
+        const colorStyle =
+          shopSignColor === 'sky'
+            ? {
+                border: 'border-sky-400/55 bg-[#0C1928]/88',
+                text: 'text-sky-300',
+                shadow: 'shadow-[0_0_20px_rgba(56,189,248,0.28)]',
+              }
+            : shopSignColor === 'emerald'
+            ? {
+                border: 'border-emerald-400/55 bg-[#0B201A]/88',
+                text: 'text-emerald-300',
+                shadow: 'shadow-[0_0_20px_rgba(52,211,153,0.28)]',
+              }
+            : shopSignColor === 'rose'
+            ? {
+                border: 'border-rose-400/55 bg-[#230E16]/88',
+                text: 'text-rose-300',
+                shadow: 'shadow-[0_0_20px_rgba(251,113,133,0.28)]',
+              }
+            : {
+                border: 'border-amber-400/55 bg-[#1B1610]/88',
+                text: 'text-amber-300',
+                shadow: 'shadow-[0_0_20px_rgba(245,158,11,0.28)]',
+              };
+        return (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: hasSign ? 0.92 : 0.78, scale: 1 }}
+            transition={{ duration: 0.35 }}
+            className={`flex absolute top-8 left-1/2 -translate-x-1/2 items-center gap-2 rounded-lg border px-3 py-0.5 ${colorStyle.border} ${colorStyle.shadow}`}
+          >
+            <span
+              className={`font-display text-[9px] sm:text-[10.5px] font-extrabold tracking-[0.18em] whitespace-nowrap ${colorStyle.text}`}
+            >
+              {hasSign
+                ? `${signTitle} · ${tierInfo.name.toUpperCase()} · 1998`
+                : `${signTitle} · ${tierInfo.name.toUpperCase()}`}
+            </span>
+          </motion.div>
+        );
+      })()}
 
       {/* DECORATION: Prestige Metallic Wall Plaque */}
       {hasPrestigePlaque && (
@@ -670,9 +715,21 @@ export const ShopDecorLayer: React.FC<ShopDecorLayerProps> = ({
           </motion.div>
         )}
 
-        {/* EQUIPMENT: Pro Diagnostic Waveform Monitor / Smart POS / ESD Lab Status */}
-        {(hasProDiag || hasSmartPos || hasRepairBench || hasMicroSolder || hasCleanRoom || hasCloudCrm) && (
-          <div className="hidden lg:flex items-center gap-1.5">
+        {/* EQUIPMENT: Pro Diagnostic / Smart POS / ESD Lab / Laser / AI Scanner / VIP Status */}
+        {(hasProDiag ||
+          hasSmartPos ||
+          hasRepairBench ||
+          hasMicroSolder ||
+          hasCleanRoom ||
+          hasCloudCrm ||
+          hasAiScanner ||
+          hasLaserBackglass ||
+          hasUltrasonic ||
+          hasPartsWholesale ||
+          hasExpressDesk ||
+          hasTeaSamovar ||
+          hasVipConcierge) && (
+          <div className="hidden lg:flex flex-wrap items-center gap-1 max-w-[360px]">
             {hasProDiag && (
               <div className="flex items-center gap-1 rounded-lg border border-sky-400/35 bg-[#0E1826]/88 px-2 py-1">
                 <svg width="20" height="16" viewBox="0 0 24 18" fill="none" aria-hidden="true">
@@ -693,11 +750,20 @@ export const ShopDecorLayer: React.FC<ShopDecorLayerProps> = ({
               </div>
             )}
 
+            {hasAiScanner && (
+              <div className="flex items-center gap-1 rounded-lg border border-cyan-400/35 bg-[#0C1C24]/88 px-2 py-1">
+                <span className="h-2 w-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22D3EE]" />
+                <span className="font-mono text-[7.5px] font-extrabold text-cyan-200">
+                  AI ENDEKS
+                </span>
+              </div>
+            )}
+
             {hasSmartPos && (
               <div className="flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-[#0E1D1A]/88 px-2 py-1">
                 <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399]" />
                 <span className="font-mono text-[7.5px] font-extrabold text-emerald-300">
-                  NFC POS %1
+                  NFC POS %0
                 </span>
               </div>
             )}
@@ -719,10 +785,58 @@ export const ShopDecorLayer: React.FC<ShopDecorLayerProps> = ({
               </div>
             )}
 
+            {hasUltrasonic && (
+              <div className="flex items-center gap-1 rounded-lg border border-teal-400/35 bg-[#0D1E22]/88 px-1.5 py-1">
+                <span className="font-mono text-[7.5px] font-extrabold text-teal-300">
+                  ULTRASONİK
+                </span>
+              </div>
+            )}
+
+            {hasLaserBackglass && (
+              <div className="flex items-center gap-1 rounded-lg border border-rose-400/35 bg-[#221118]/88 px-1.5 py-1">
+                <span className="font-mono text-[7.5px] font-extrabold text-rose-300">
+                  LAZER CAM
+                </span>
+              </div>
+            )}
+
+            {hasExpressDesk && (
+              <div className="flex items-center gap-1 rounded-lg border border-orange-400/35 bg-[#22180E]/88 px-1.5 py-1">
+                <span className="font-mono text-[7.5px] font-extrabold text-orange-300">
+                  EKSPRES +%25
+                </span>
+              </div>
+            )}
+
+            {hasPartsWholesale && (
+              <div className="flex items-center gap-1 rounded-lg border border-lime-400/35 bg-[#121F12]/88 px-1.5 py-1">
+                <span className="font-mono text-[7.5px] font-extrabold text-lime-300">
+                  PARÇA -%30
+                </span>
+              </div>
+            )}
+
+            {hasTeaSamovar && (
+              <div className="flex items-center gap-1 rounded-lg border border-amber-500/40 bg-[#23190D]/88 px-1.5 py-1">
+                <span className="font-mono text-[7.5px] font-extrabold text-amber-300">
+                  SEMAVER
+                </span>
+              </div>
+            )}
+
             {hasCloudCrm && (
-              <div className="flex items-center gap-1 rounded-lg border border-indigo-400/35 bg-[#12162A]/88 px-2 py-1">
+              <div className="flex items-center gap-1 rounded-lg border border-indigo-400/35 bg-[#12162A]/88 px-1.5 py-1">
                 <span className="font-mono text-[7.5px] font-extrabold text-indigo-300">
                   CRM BULUT
+                </span>
+              </div>
+            )}
+
+            {hasVipConcierge && (
+              <div className="flex items-center gap-1 rounded-lg border border-amber-300/45 bg-[#241B0A]/88 px-1.5 py-1">
+                <span className="font-mono text-[7.5px] font-extrabold text-amber-200">
+                  VIP MASA
                 </span>
               </div>
             )}
@@ -900,7 +1014,7 @@ export const ShopDecorLayer: React.FC<ShopDecorLayerProps> = ({
           className="hidden xl:flex absolute bottom-1.5 left-1/2 -translate-x-1/2 items-end gap-2.5 rounded-t-xl border-x border-t border-white/10 bg-[#0D131C]/55 px-4 pt-2 pb-1.5 backdrop-blur-[2px] opacity-75"
         >
           <span className="text-[9px] font-semibold tracking-wider text-amber-300/75 uppercase mr-1 self-center">
-            Vitrin ({listedPhones.length})
+            {hasDisplayCabinet ? `Kilitli Vitrin (${listedPhones.length})` : `Vitrin (${listedPhones.length})`}
           </span>
           {listedPhones.slice(0, 7).map((phone) => (
             <div key={phone.uid} className="flex flex-col items-center gap-0.5">

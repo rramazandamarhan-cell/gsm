@@ -4,12 +4,14 @@ import {
   ChevronRight,
   Clock,
   Flame,
+  Handshake,
   Lock,
   Minus,
   Package,
   Plus,
   ShoppingBag,
   Sparkles,
+  TrendingUp,
   Truck,
   Wrench,
   Zap,
@@ -22,17 +24,22 @@ import {
   SPARE_PARTS_CATALOG,
 } from '../game/catalog';
 import {
+  BASE_USD_TRY,
   calculateSaleTax,
   estimateBrandNewRetailValue,
   formatTRY,
   getAccessoryWholesaleCost,
   getDistributorWholesalePrice,
+  getNeighborBorrowPartCost,
   getTotalAccessoryStock,
+  getWholesaleCreditUsed,
+  getWholesaleTrustDiscountPct,
   hasAccessoryLicense,
   hasBrandNewLicense,
   hasSparePartsLicense,
   isAccessoryUnlocked,
   isDistributorUnlocked,
+  roundPrice,
 } from '../game/engine';
 import {
   getLocalizedAccessory,
@@ -60,14 +67,23 @@ interface WholesaleViewProps {
   onOrderBrandNewPhone: (
     spec: PhoneModelSpec,
     wholesaleCost: number,
+    expressDelivery: boolean,
+    isPreOrder?: boolean
+  ) => void;
+  onOrderBrandNewPhoneOnCredit?: (
+    spec: PhoneModelSpec,
+    wholesaleCost: number,
     expressDelivery: boolean
   ) => void;
+  onPayWholesaleTab?: (tabId: string) => void;
   onBuySparePart?: (partId: SparePartId, qty: 1 | 5) => void;
+  onBorrowNeighborPart?: (partId: SparePartId) => void;
+  onAcceptNeighborConsignment?: () => void;
   onBuyUpgrade: (upgradeId: UpgradeId) => void;
   onBackToCounter: () => void;
 }
 
-type WholesaleSubTab = 'ACCESSORIES' | 'BRAND_NEW' | 'SPARE_PARTS' | 'CARGO';
+type WholesaleSubTab = 'ACCESSORIES' | 'BRAND_NEW' | 'SENET' | 'SPARE_PARTS' | 'NEIGHBOR' | 'CARGO';
 
 export const EXPRESS_ACCESSORY_FEE = 250;
 export const EXPRESS_PHONE_FEE = 500;
@@ -77,7 +93,11 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
   onBuyAccessoryStock,
   onUpdateAccessoryPrice,
   onOrderBrandNewPhone,
+  onOrderBrandNewPhoneOnCredit,
+  onPayWholesaleTab,
   onBuySparePart,
+  onBorrowNeighborPart,
+  onAcceptNeighborConsignment,
   onBuyUpgrade,
   onBackToCounter,
 }) => {
@@ -117,6 +137,17 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
     (shop.spareParts?.battery ?? 0) +
     (shop.spareParts?.board_kit ?? 0);
   const pendingOrders = shop.pendingWholesaleOrders ?? [];
+  const creditTabs = shop.wholesaleCreditTabs ?? [];
+  const creditLimit = shop.wholesaleCreditLimit ?? 15000;
+  const creditUsed = getWholesaleCreditUsed(creditTabs);
+  const creditAvailable = Math.max(0, creditLimit - creditUsed);
+  const hasOverdueTab = creditTabs.some(
+    (t) => shop.day > t.dueDay || (t.overdueDays ?? 0) > 0
+  );
+  const trustDiscountPct = getWholesaleTrustDiscountPct(shop.wholesaleTrustCount ?? 0);
+  const fxRate = shop.fxRate ?? BASE_USD_TRY;
+  const fxPrev = shop.fxPrevRate ?? BASE_USD_TRY;
+  const fxDelta = fxRate - fxPrev;
 
   const activeDist =
     BRAND_DISTRIBUTORS.find((d) => d.id === selectedDistId) ??
@@ -203,6 +234,50 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
 
           <button
             type="button"
+            onClick={() => setSubTab('NEIGHBOR')}
+            className={`inline-flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] sm:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              subTab === 'NEIGHBOR'
+                ? 'bg-emerald-400 text-slate-950'
+                : 'bg-[#0E141D] text-slate-300 hover:text-white border border-white/10'
+            }`}
+          >
+            <Handshake className="w-3 h-3 shrink-0" />
+            <span>{bi('Komşu', 'Neighbor')}</span>
+            {shop.neighborConsignmentOffer && !shop.neighborConsignmentOffer.accepted && (
+              <span className="rounded bg-amber-400 px-1 text-[8.5px] font-extrabold text-slate-950">
+                1
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('SENET')}
+            className={`inline-flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] sm:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              subTab === 'SENET'
+                ? 'bg-emerald-400 text-slate-950'
+                : hasOverdueTab
+                ? 'bg-rose-500/20 text-rose-200 border border-rose-400/50 animate-pulse'
+                : 'bg-[#0E141D] text-slate-300 hover:text-white border border-white/10'
+            }`}
+          >
+            <Clock className="w-3 h-3 shrink-0" />
+            <span>{bi('Senet', 'Credit')}</span>
+            {creditTabs.length > 0 && (
+              <span
+                className={`font-mono rounded px-1 text-[8.5px] font-extrabold ${
+                  hasOverdueTab
+                    ? 'bg-rose-500 text-white'
+                    : 'bg-amber-400/25 text-amber-300'
+                }`}
+              >
+                {creditTabs.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setSubTab('CARGO')}
             className={`inline-flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] sm:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === 'CARGO'
@@ -211,7 +286,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
             }`}
           >
             <Truck className="w-3 h-3 shrink-0" />
-            <span>{bi('Yoldaki Kargo', 'In Transit')}</span>
+            <span>{bi('Kargo', 'Cargo')}</span>
             {pendingOrders.length > 0 && (
               <span className="font-mono rounded bg-sky-400/20 px-1 text-[9px] text-sky-300">
                 {pendingOrders.length}
@@ -220,8 +295,24 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
           </button>
         </div>
 
-        {/* Cargo vs Express Switch + Back */}
+        {/* Live USD/TRY Pill + Cargo vs Express Switch + Back */}
         <div className="flex items-center gap-1 shrink-0">
+          <div
+            title={bi(
+              'Canlı Dolar Kuru toptan ve vitrin fiyatlarını doğrudan etkiler!',
+              'Live USD/TRY rate directly affects wholesale and retail prices!'
+            )}
+            className={`hidden md:inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold tabular-nums ${
+              fxDelta > 0.05
+                ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-300'
+                : fxDelta < -0.05
+                ? 'border-rose-400/35 bg-rose-500/12 text-rose-300'
+                : 'border-white/10 bg-[#0E141D] text-slate-300'
+            }`}
+          >
+            <span>${fxRate.toFixed(2)}</span>
+            <span>{fxDelta > 0.05 ? '▲' : fxDelta < -0.05 ? '▼' : '·'}</span>
+          </div>
           <div className="inline-flex rounded-lg border border-white/10 bg-[#0E141D] p-0.5">
             <button
               type="button"
@@ -513,6 +604,37 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
           </div>
         ) : (
         <div className="flex-1 h-full min-h-0 flex flex-col gap-1.5 overflow-hidden">
+          {/* Live FX / Chip Supply Wave Banner */}
+          {shop.marketSupplyWave && (() => {
+            const wave = shop.marketSupplyWave;
+            const deltaPct = Math.round((wave.wholesaleMultiplier - 1) * 100);
+            const isDip = wave.kind === 'FX_DIP';
+            const isHike = wave.kind === 'FX_SURGE' || wave.kind === 'CHIP_SHORTAGE';
+            return (
+              <div
+                className={`shrink-0 flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1 text-[10px] tabular-nums ${
+                  isDip
+                    ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-200'
+                    : isHike
+                    ? 'border-amber-400/40 bg-amber-500/10 text-amber-200'
+                    : 'border-white/10 bg-[#151D28] text-slate-300'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+                  <span className="font-extrabold whitespace-nowrap">{wave.title}</span>
+                  <span aria-hidden="true" className="opacity-40">·</span>
+                  <span className="truncate opacity-90">{wave.description}</span>
+                </div>
+                <span className="font-mono font-extrabold whitespace-nowrap shrink-0">
+                  {deltaPct === 0
+                    ? bi('Normal', 'Normal')
+                    : `${deltaPct > 0 ? '+' : ''}${deltaPct}%`} · {wave.daysRemaining}g
+                </span>
+              </div>
+            );
+          })()}
+
           {flashActive && flashDeal && (
             <div className="shrink-0 flex items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px]">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -601,22 +723,28 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                     spec,
                     shop.shopTier,
                     shop.dailyWholesaleDiscountBrand,
-                    shop.legacyPath
+                    shop.legacyPath,
+                    shop.distributorLoyalty?.[activeDist.id] ?? 0,
+                    flashDeal,
+                    shop.marketSupplyWave,
+                    shop.fxRate,
+                    shop.wholesaleTrustCount ?? 0
                   );
                   const isFlashBrand =
                     flashActive && flashDeal?.brand === spec.brand;
-                  const finalWholesale = isFlashBrand
-                    ? Math.round(
-                        (baseWholesale *
-                          (1 - (flashDeal?.discountPct ?? 0) / 100)) /
-                          50
-                      ) * 50
-                    : baseWholesale;
+                  const finalWholesale = baseWholesale;
+                  const preOrderCost = roundPrice(finalWholesale * 0.92);
                   const deliveryFee = expressDelivery ? EXPRESS_PHONE_FEE : 0;
                   const totalPay = finalWholesale + deliveryFee;
+                  const canBuyOnCredit =
+                    Boolean(onOrderBrandNewPhoneOnCredit) &&
+                    !hasOverdueTab &&
+                    creditAvailable >= totalPay;
                   const estRetail = estimateBrandNewRetailValue(
                     spec,
-                    shop.dailyNews
+                    shop.dailyNews,
+                    shop.marketSupplyWave,
+                    shop.fxRate
                   );
                   const estTax = calculateSaleTax(
                     estRetail,
@@ -699,22 +827,61 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={shop.cash < totalPay}
-                        onClick={() =>
-                          onOrderBrandNewPhone(
-                            spec,
-                            finalWholesale,
-                            expressDelivery
-                          )
-                        }
-                        className="shrink-0 w-full rounded-lg bg-amber-500 py-1.5 text-[11px] font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-35 transition-colors cursor-pointer whitespace-nowrap tabular-nums"
-                      >
-                        {expressDelivery
-                          ? bi(`Hemen Al · ${formatTRY(totalPay)}`, `Buy Now · ${formatTRY(totalPay)}`)
-                          : bi(`Sipariş Ver · ${formatTRY(totalPay)}`, `Order · ${formatTRY(totalPay)}`)}
-                      </button>
+                      <div className="shrink-0 grid grid-cols-2 gap-1 tabular-nums">
+                        <button
+                          type="button"
+                          disabled={shop.cash < totalPay}
+                          onClick={() =>
+                            onOrderBrandNewPhone(
+                              spec,
+                              finalWholesale,
+                              expressDelivery,
+                              false
+                            )
+                          }
+                          className="rounded-lg bg-amber-500 py-1.5 px-1 text-[9.5px] font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-35 transition-colors cursor-pointer whitespace-nowrap truncate"
+                        >
+                          {expressDelivery
+                            ? bi(`Peşin · ${formatTRY(totalPay)}`, `Cash · ${formatTRY(totalPay)}`)
+                            : bi(`1g · ${formatTRY(totalPay)}`, `1d · ${formatTRY(totalPay)}`)}
+                        </button>
+                        {onOrderBrandNewPhoneOnCredit ? (
+                          <button
+                            type="button"
+                            disabled={!canBuyOnCredit}
+                            onClick={() =>
+                              onOrderBrandNewPhoneOnCredit(
+                                spec,
+                                finalWholesale,
+                                expressDelivery
+                              )
+                            }
+                            title={bi(
+                              `3 Gün Vadeli Senetle Çek (Kalan Limit: ${formatTRY(creditAvailable)}) — Vadesinde ödersen limitin & güven indirimin kalıcı artar!`,
+                              `Order on 3-Day Credit (Available: ${formatTRY(creditAvailable)}) — Pay on time to grow limit & permanent trust discount!`
+                            )}
+                            className="rounded-lg border border-emerald-400/45 bg-emerald-500/15 py-1.5 px-1 text-[9.5px] font-extrabold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-35 transition-colors cursor-pointer whitespace-nowrap truncate"
+                          >
+                            {bi('Vadeli (3G)', 'Credit (3D)')}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={shop.cash < preOrderCost}
+                            onClick={() =>
+                              onOrderBrandNewPhone(
+                                spec,
+                                preOrderCost,
+                                false,
+                                true
+                              )
+                            }
+                            className="rounded-lg border border-sky-400/40 bg-sky-500/15 py-1.5 px-1 text-[9.5px] font-extrabold text-sky-200 hover:bg-sky-500/25 disabled:opacity-35 transition-colors cursor-pointer whitespace-nowrap truncate"
+                          >
+                            {bi(`Ön -8% · ${formatTRY(preOrderCost)}`, `Pre -8% · ${formatTRY(preOrderCost)}`)}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -877,6 +1044,280 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
           </div>
         </div>
         )
+      )}
+
+      {/* TAB 3B: KOMŞU ESNAF YARDIMLAŞMASI (PARÇA ÖDÜNÇ & KONSİNYE NADİR CİHAZ) */}
+      {subTab === 'NEIGHBOR' && (() => {
+        const offer = shop.neighborConsignmentOffer;
+        const offerSpec = offer
+          ? PHONE_CATALOG.find((p) => p.id === offer.specId) ?? null
+          : null;
+        const borrowedToday = shop.neighborPartsBorrowedToday ?? 0;
+        const remainingBorrows = Math.max(0, 3 - borrowedToday);
+        return (
+          <div className="flex-1 h-full min-h-0 grid grid-cols-12 gap-2 overflow-hidden tabular-nums">
+            {/* Left: Borrow Urgent Spare Parts from Komşu Ahmet Usta */}
+            <div className="col-span-6 rounded-xl border border-emerald-400/25 bg-[#151D28] p-2.5 flex flex-col justify-between gap-2 min-h-0 overflow-hidden">
+              <div className="shrink-0">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-300">
+                    <Handshake className="w-3.5 h-3.5" />
+                    {bi('Komşudan Acil Parça Ödünç Al', 'Borrow Urgent Parts from Neighbor')}
+                  </span>
+                  <span className="font-mono text-[10px] font-bold text-slate-300">
+                    {bi(`Hak: ${remainingBorrows}/3`, `Left: ${remainingBorrows}/3`)}
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-1 leading-snug">
+                  {bi(
+                    'Elinde parça kalmadığında lisans beklemeksizin yan dükkândaki Komşu Ahmet Usta’dan küçük komisyonla anında parça çekebilirsin.',
+                    'Out of parts? Borrow instantly from Neighbor Ahmet for a small commission—no license needed.'
+                  )}
+                </p>
+              </div>
+
+              <div className="flex-1 min-h-0 flex flex-col justify-center gap-1.5">
+                {SPARE_PARTS_CATALOG.map((part) => {
+                  const qty = shop.spareParts?.[part.id] ?? 0;
+                  const borrowCost = getNeighborBorrowPartCost(part.id);
+                  return (
+                    <div
+                      key={part.id}
+                      className="rounded-lg border border-white/10 bg-[#0E141D] px-2.5 py-1.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10.5px] font-bold text-slate-100 truncate">
+                          {lang === 'en' ? part.nameEn : part.nameTr}
+                        </div>
+                        <div className="text-[9.5px] text-slate-400">
+                          {bi('Mevcut Stok', 'In Stock')}: <strong className="font-mono text-emerald-300">{qty}</strong>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!onBorrowNeighborPart || remainingBorrows <= 0 || shop.cash < borrowCost}
+                        onClick={() => onBorrowNeighborPart?.(part.id)}
+                        className="rounded-lg bg-emerald-500 px-2.5 py-1 text-[10px] font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-35 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        {bi(`Ödünç Al · ${formatTRY(borrowCost)}`, `Borrow · ${formatTRY(borrowCost)}`)}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right: Daily Rare Neighbor Consignment Device */}
+            <div className="col-span-6 rounded-xl border border-amber-400/25 bg-[#151D28] p-2.5 flex flex-col justify-between gap-2 min-h-0 overflow-hidden">
+              <div className="shrink-0 flex items-center justify-between gap-1">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-300">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {bi('Komşu Konsinye Nadir Cihaz', 'Neighbor Consignment Device')}
+                </span>
+                <span className="font-mono text-[9.5px] text-slate-400">
+                  {bi('3 Gün Emanet', '3-Day Consignment')}
+                </span>
+              </div>
+
+              {offer && offerSpec ? (
+                <>
+                  <div className="flex-1 min-h-0 rounded-xl border border-white/8 bg-[#0D131C] p-2.5 flex items-center gap-3 overflow-hidden">
+                    <PhoneModelThumb spec={offerSpec} showBack className="h-full max-h-28 w-auto shrink-0" />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-xs font-extrabold text-slate-50 truncate">
+                        {offerSpec.brand} {offerSpec.model} ({offerSpec.storage})
+                      </div>
+                      <div className="text-[10px] text-amber-300 font-semibold">
+                        {offer.ownerName} · {bi('Kusursuz & TR Kayıtlı', 'Mint & TR Registered')}
+                      </div>
+                      <div className="space-y-0.5 text-[10px] pt-1 border-t border-white/8">
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">{bi('Şimdi Kapora', 'Deposit Now')}</span>
+                          <span className="font-mono font-bold text-amber-300">{formatTRY(offer.depositCost)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">{bi('Satılınca Komşu Payı', 'Neighbor Share on Sale')}</span>
+                          <span className="font-mono text-slate-200">{formatTRY(offer.ownerShare)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-slate-400">{bi('Tahmini Vitrin Satışı', 'Est. Retail')}</span>
+                          <span className="font-mono font-bold text-emerald-400">{formatTRY(offer.retailEstimate)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {offer.accepted ? (
+                    <div className="shrink-0 w-full rounded-lg border border-emerald-400/35 bg-emerald-500/12 py-1.5 text-center text-[10.5px] font-extrabold text-emerald-300">
+                      ✓ {bi('Vitrine Eklendi · Satılınca Pay Otomatik Ödenir', 'Listed on Showcase · Share Auto-Paid on Sale')}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!onAcceptNeighborConsignment || shop.cash < offer.depositCost}
+                      onClick={() => onAcceptNeighborConsignment?.()}
+                      className="shrink-0 w-full rounded-lg bg-amber-500 py-1.5 text-[10.5px] font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-35 cursor-pointer whitespace-nowrap"
+                    >
+                      {bi(
+                        `Konsinye Çek & Vitrine Koy (Kapora: ${formatTRY(offer.depositCost)})`,
+                        `Take on Consignment (Deposit: ${formatTRY(offer.depositCost)})`
+                      )}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center text-center text-[10.5px] text-slate-400 px-4">
+                  <Handshake className="w-7 h-7 text-slate-600 mb-1.5" />
+                  {bi(
+                    '2. günden itibaren pasaj komşuların her gün vitrinine koyman için 1 nadir cihazı küçük kapora ile konsinye teklif eder.',
+                    'Starting Day 2, neighboring merchants offer 1 rare device daily on consignment for a small deposit.'
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* TAB 2B: WHOLESALER 3-DAY CREDIT LEDGER (SENET / VERESİYE DEFTERİ) */}
+      {subTab === 'SENET' && (
+        <div className="flex-1 h-full min-h-0 flex flex-col gap-1.5 overflow-hidden tabular-nums">
+          <div className="shrink-0 grid grid-cols-4 gap-1.5">
+            <div className="rounded-xl border border-white/10 bg-[#151D28] px-2.5 py-1.5">
+              <div className="text-[9px] font-mono text-slate-400">
+                {bi('TOPTANCI LİMİTİ', 'CREDIT LIMIT')}
+              </div>
+              <div className="font-mono text-xs font-extrabold text-slate-100">
+                {formatTRY(creditLimit)}
+              </div>
+            </div>
+            <div className="rounded-xl border border-emerald-400/25 bg-[#151D28] px-2.5 py-1.5">
+              <div className="text-[9px] font-mono text-slate-400">
+                {bi('KULLANILABİLİR', 'AVAILABLE')}
+              </div>
+              <div className="font-mono text-xs font-extrabold text-emerald-300">
+                {formatTRY(creditAvailable)}
+              </div>
+            </div>
+            <div className="rounded-xl border border-amber-400/25 bg-[#151D28] px-2.5 py-1.5">
+              <div className="text-[9px] font-mono text-slate-400">
+                {bi('ESNAF GÜVEN İNDİRİMİ', 'TRUST DISCOUNT')}
+              </div>
+              <div className="font-mono text-xs font-extrabold text-amber-300">
+                -%{trustDiscountPct}{' '}
+                <span className="text-[9px] text-slate-400 font-normal">
+                  ({shop.wholesaleTrustCount ?? 0}/8)
+                </span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-sky-400/25 bg-[#151D28] px-2.5 py-1.5">
+              <div className="text-[9px] font-mono text-slate-400">
+                {bi('CANLI DOLAR KURU', 'LIVE USD/TRY')}
+              </div>
+              <div
+                className={`font-mono text-xs font-extrabold ${
+                  fxDelta > 0.05
+                    ? 'text-emerald-300'
+                    : fxDelta < -0.05
+                    ? 'text-rose-300'
+                    : 'text-sky-200'
+                }`}
+              >
+                ${fxRate.toFixed(2)} {fxDelta > 0.05 ? '▲' : fxDelta < -0.05 ? '▼' : '·'}
+              </div>
+            </div>
+          </div>
+
+          {creditTabs.length === 0 ? (
+            <div className="flex-1 h-full rounded-xl border border-dashed border-white/10 bg-[#151D28] flex flex-col items-center justify-center text-center p-4 gap-1.5">
+              <Clock className="w-7 h-7 text-emerald-400/70" />
+              <div className="text-xs font-extrabold text-slate-100">
+                {bi('Açık Toptancı Senedin Yok', 'No Open Wholesaler Credit Tabs')}
+              </div>
+              <p className="text-[10.5px] text-slate-400 max-w-md leading-snug">
+                {bi(
+                  'Sıfır Telefon sekmesinden nakit ödemeden 3 gün vadeli ("Vadeli (3G)") mal çekebilirsin. Senetlerini vadesinde ödedikçe limitin yükselir ve tüm distribütörlerde kalıcı -%8’e kadar Esnaf Güven İndirimi açılır!',
+                  'Order sealed phones on 3-day credit from the Sealed tab with zero cash upfront. Paying on time permanently grows your credit limit and unlocks up to -8% Wholesaler Trust Discount!'
+                )}
+              </p>
+              {brandNewLicensed && (
+                <button
+                  type="button"
+                  onClick={() => setSubTab('BRAND_NEW')}
+                  className="mt-1 rounded-lg bg-amber-500 px-3 py-1 text-[10.5px] font-extrabold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                >
+                  {bi('Sıfır Telefonlara Git →', 'Go to Sealed Phones →')}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 overflow-y-auto pasaj-scroll grid grid-cols-2 sm:grid-cols-3 gap-1.5 content-start">
+              {creditTabs.map((tab) => {
+                const daysLeft = tab.dueDay - shop.day;
+                const isOverdue = daysLeft < 0 || (tab.overdueDays ?? 0) > 0;
+                const isDueToday = daysLeft === 0 && !isOverdue;
+                const canPay = shop.cash >= tab.amount;
+                return (
+                  <div
+                    key={tab.id}
+                    className={`rounded-xl border p-2.5 flex flex-col justify-between gap-2 ${
+                      isOverdue
+                        ? 'border-rose-400/60 bg-rose-950/25'
+                        : isDueToday
+                        ? 'border-amber-400/60 bg-amber-500/12'
+                        : 'border-white/10 bg-[#151D28]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-extrabold text-slate-100 truncate">
+                          {tab.itemLabel}
+                        </span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono text-[8.5px] font-extrabold shrink-0 ${
+                            isOverdue
+                              ? 'bg-rose-500 text-white'
+                              : isDueToday
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'bg-sky-500/20 text-sky-300'
+                          }`}
+                        >
+                          {isOverdue
+                            ? bi(`GECİKTİ (${tab.overdueDays ?? Math.abs(daysLeft)}G)`, `OVERDUE`)
+                            : isDueToday
+                            ? bi('BUGÜN SON!', 'DUE TODAY!')
+                            : bi(`${daysLeft} gün kaldı`, `${daysLeft}d left`)}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex items-baseline justify-between">
+                        <span className="text-[9.5px] text-slate-400">
+                          {bi(`Vade: Gün ${tab.dueDay}`, `Due: Day ${tab.dueDay}`)}
+                        </span>
+                        <span className="font-mono text-sm font-black text-amber-300">
+                          {formatTRY(tab.amount)}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!canPay}
+                      onClick={() => onPayWholesaleTab?.(tab.id)}
+                      className={`w-full rounded-lg py-1.5 text-[10.5px] font-extrabold transition-colors cursor-pointer disabled:opacity-35 ${
+                        isOverdue
+                          ? 'bg-rose-500 text-white hover:bg-rose-400'
+                          : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                      }`}
+                    >
+                      {canPay
+                        ? bi(`Senedi Öde · ${formatTRY(tab.amount)}`, `Pay Tab · ${formatTRY(tab.amount)}`)
+                        : bi('Kasa Yetersiz', 'Insufficient Cash')}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
 
       {/* TAB 4: IN-TRANSIT CARGO ORDERS */}

@@ -17,6 +17,7 @@ import {
   LEGACY_PATHS,
   LEVERAGE_REACTIONS,
   MUSEUM_ITEMS,
+  PART_QUALITY_SPECS,
   PHONE_CATALOG,
   RANDOM_NEWSPAPER_POOL,
   RANDOM_STORE_EVENTS,
@@ -51,6 +52,7 @@ import {
   CustomerMood,
   CustomerReview,
   CustomsAuctionLot,
+  DailyCrateOutcome,
   DailyMarketEvent,
   DailyQuest,
   DailyQuestKind,
@@ -62,7 +64,11 @@ import {
   InspectionCategory,
   KermesDealItem,
   LegacyPathId,
+  MarketSupplyWave,
+  MarketSupplyWaveKind,
   MuseumItemId,
+  NeighborConsignmentOffer,
+  NeighborhoodGossipState,
   PlaystyleType,
   PrestigePerkId,
   NegotiationPace,
@@ -71,6 +77,7 @@ import {
   OfflineEarningsSummary,
   OnlineClassifiedListing,
   OutfitId,
+  PartQualityTier,
   PendingWholesaleOrder,
   PhoneDevice,
   PhoneModelSpec,
@@ -78,17 +85,25 @@ import {
   RadioStationId,
   RandomStoreEvent,
   RepairQuality,
+  RepairTicket,
   ShippingOrder,
   SparePartId,
   ShopState,
   ShopTab,
   ShopTier,
+  SoldPhoneRecord,
+  SpecialCustomerOrder,
+  CorporateFleetOrder,
+  InstallmentPaymentLog,
+  PendingInstallmentReceivable,
+  SeasonalMarketPhase,
   StaffId,
   StaffRepairJob,
   StoryChapter,
   SundayKermesState,
   TimedProject,
   UpgradeId,
+  WholesaleCreditTab,
 } from './types';
 import { getCurrentLang } from './i18n';
 import { createDefaultAdState, normalizeAdState } from './adService';
@@ -159,12 +174,46 @@ export function getShopRank(
   return bi('Genç Esnaf (23)', 'Young Dealer (23)');
 }
 
+export function isWeekendFairDay(day: number): boolean {
+  return day >= 7 && day % 7 === 0;
+}
+
+export function getWeeklyCycleInfo(day: number): {
+  weekNumber: number;
+  daysRemaining: number;
+  dayInWeek: number;
+} {
+  const safeDay = Math.max(1, day);
+  const weekNumber = Math.floor((safeDay - 1) / 7) + 1;
+  const dayInWeek = ((safeDay - 1) % 7) + 1;
+  const daysRemaining = 7 - dayInWeek + 1;
+  return { weekNumber, daysRemaining, dayInWeek };
+}
+
 export function pickDailyNewspaper(
   day: number,
   previousEventId?: string
 ): DailyMarketEvent {
   if (LAUNCH_EVENTS_BY_DAY[day]) {
     return LAUNCH_EVENTS_BY_DAY[day];
+  }
+  if (isWeekendFairDay(day)) {
+    return {
+      id: 'news_weekend_fair',
+      kicker: 'HAFTA SONU PAZARI · 2. EL FUARI',
+      headline: 'Hafta Sonu Pazarı & İkinci El Fuarı Açıldı!',
+      subheadline:
+        'Koleksiyonerler nadir amiral gemisi cihazlarla pasaja akın ediyor; alıcı bütçeleri yüksek!',
+      description:
+        'Her 7. günde kurulan Büyük İkinci El Fuarı bugün kapılarını açtı. Koleksiyonluk lüks ve amiral gemisi cihazlar tezgaha düşüyor, alıcılar nadir modellere +%10 daha cömert bütçe ayırıyor.',
+      gossipNote:
+        'Fuar günü gelen koleksiyonerlerin cihazlarını eksiksiz test et; temiz amiral gemileri vitrinde rekor kâr bırakır!',
+      effectSummary: '+3 Fuar Müşterisi · 2 Nadir Koleksiyon Cihazı · Alıcı Bütçesi +%10',
+      kind: 'boom',
+      tierBoost: 'luxury',
+      valueMultiplier: 1.12,
+      buyerBudgetMultiplier: 1.1,
+    };
   }
   const candidates = RANDOM_NEWSPAPER_POOL.filter((e) => e.id !== previousEventId);
   return pick(candidates.length > 0 ? candidates : RANDOM_NEWSPAPER_POOL);
@@ -575,13 +624,293 @@ export function getAccessoryWholesaleCost(
   return spec.wholesaleCost;
 }
 
+export function generateMarketSupplyWave(
+  day: number,
+  prevKind?: MarketSupplyWaveKind
+): MarketSupplyWave {
+  const pool: Array<Omit<MarketSupplyWave, 'id' | 'daysRemaining'> & { minDays: number; maxDays: number }> = [
+    {
+      kind: 'FX_DIP',
+      title: bi('Döviz Gevşedi · Toptan Fırsatı', 'FX Dip · Wholesale Bargain'),
+      description: bi(
+        'Dolar kurundaki gevşeme distribütör fiyatlarını %15 aşağı çekti. Ucuzken stok kapat veya ön siparişle fiyatı kilitle!',
+        'Currency dip dropped distributor wholesale prices by 15%. Stock up or lock prices via pre-order!'
+      ),
+      wholesaleMultiplier: 0.85,
+      retailMultiplier: 0.98,
+      minDays: 2,
+      maxDays: 3,
+    },
+    {
+      kind: 'FX_SURGE',
+      title: bi('Kur Fırladı · Zam Dalgası', 'FX Surge · Price Hike Wave'),
+      description: bi(
+        'Döviz kurundaki sert yükselişle sıfır telefon maliyetleri +%18 arttı. Önceden ucuza stokladığın cihazlar vitrinde büyük kâr bırakır!',
+        'Sharp currency spike pushed wholesale +18%. Previously stocked sealed phones now sell at peak margins!'
+      ),
+      wholesaleMultiplier: 1.18,
+      retailMultiplier: 1.15,
+      minDays: 2,
+      maxDays: 3,
+    },
+    {
+      kind: 'CHIP_SHORTAGE',
+      title: bi('Çip Tedarik Krizi · Stok Darboğazı', 'Chip Shortage · Supply Crunch'),
+      description: bi(
+        'Küresel çip sıkıntısı yeni sevkiyatları yavaşlattı (+%22 toptan, +%20 vitrin talebi). Elindeki kapalı kutular altın değerinde!',
+        'Global chip crunch tightened supply (+22% wholesale, +20% retail demand). Your sealed inventory is gold!'
+      ),
+      wholesaleMultiplier: 1.22,
+      retailMultiplier: 1.2,
+      minDays: 2,
+      maxDays: 2,
+    },
+    {
+      kind: 'NORMAL',
+      title: bi('Döviz & Tedarik Dengeli', 'FX & Supply Balanced'),
+      description: bi(
+        'Toptan distribütör fiyatları standart seyrinde. Yaklaşan kur dalgalanmasına karşı ön siparişle fiyat avantajı yakalayabilirsin.',
+        'Distributor wholesale rates are steady. Use pre-orders to lock a discount before the next FX swing.'
+      ),
+      wholesaleMultiplier: 1.0,
+      retailMultiplier: 1.0,
+      minDays: 2,
+      maxDays: 2,
+    },
+  ];
+  if (day <= 1) {
+    const first = pool.find((p) => p.kind === 'NORMAL')!;
+    return {
+      id: makeId('wave'),
+      kind: first.kind,
+      title: first.title,
+      description: first.description,
+      wholesaleMultiplier: first.wholesaleMultiplier,
+      retailMultiplier: first.retailMultiplier,
+      daysRemaining: 2,
+    };
+  }
+  const filtered = pool.filter((p) => p.kind !== prevKind);
+  const chosen = pick(filtered.length > 0 ? filtered : pool);
+  const daysRemaining =
+    chosen.minDays + Math.floor(Math.random() * (chosen.maxDays - chosen.minDays + 1));
+  return {
+    id: makeId('wave'),
+    kind: chosen.kind,
+    title: chosen.title,
+    description: chosen.description,
+    wholesaleMultiplier: chosen.wholesaleMultiplier,
+    retailMultiplier: chosen.retailMultiplier,
+    daysRemaining,
+  };
+}
+
+export function tickMarketSupplyWave(
+  current: MarketSupplyWave | null | undefined,
+  nextDay: number
+): { wave: MarketSupplyWave; changed: boolean } {
+  if (!current) {
+    return { wave: generateMarketSupplyWave(nextDay), changed: true };
+  }
+  if (current.daysRemaining > 1) {
+    return {
+      wave: { ...current, daysRemaining: current.daysRemaining - 1 },
+      changed: false,
+    };
+  }
+  return { wave: generateMarketSupplyWave(nextDay, current.kind), changed: true };
+}
+
+export function createInitialGossipState(day = 1): NeighborhoodGossipState {
+  return {
+    score: 0,
+    headline: bi(
+      'Pasajda yeni dükkanın konuşulmaya başlandı.',
+      'Word about your new arcade stall is starting to spread.'
+    ),
+    lastUpdatedDay: day,
+  };
+}
+
+export function updateNeighborhoodGossip(
+  current: NeighborhoodGossipState | undefined,
+  delta: number,
+  day: number,
+  subjectName?: string
+): NeighborhoodGossipState {
+  const prevScore = current?.score ?? 0;
+  const nextScore = Math.max(-3, Math.min(3, prevScore + delta));
+  let headline: string;
+  if (nextScore >= 3) {
+    headline = bi(
+      `${subjectName ? `${subjectName} dahil t` : 'T'}üm pasaj senden övgüyle bahsediyor! Referans müşteriler kapıda.`,
+      `The whole arcade is praising your honesty! Referral shoppers are lining up.`
+    );
+  } else if (nextScore >= 1) {
+    headline = bi(
+      'Mahallede dürüst ve makul esnaf olarak adın yayılıyor (+Güven).',
+      'Word is spreading around the neighborhood about your fair deals (+Trust).'
+    );
+  } else if (nextScore <= -2) {
+    headline = bi(
+      'Pasajda fiyatlarının sert ve pazarlığın gergin olduğu dedikodusu dolaşıyor!',
+      'Gossip is spreading that your haggling is rough — shoppers are cautious!'
+    );
+  } else if (nextScore === -1) {
+    headline = bi(
+      'Birkaç müşteri kırgın ayrıldı, birkaç güler yüzlü satışla havayı toparlayabilirsin.',
+      'A few upset shoppers talked — a couple of friendly deals will restore buzz.'
+    );
+  } else {
+    headline = bi(
+      'Pasajdaki kulaktan kulağa itibarın dengeli seyrediyor.',
+      'Neighborhood word-of-mouth around the arcade is steady.'
+    );
+  }
+  return { score: nextScore, headline, lastUpdatedDay: day };
+}
+
+export function getNeighborBorrowPartCost(partId: SparePartId): number {
+  switch (partId) {
+    case 'screen':
+      return 1050;
+    case 'battery':
+      return 680;
+    case 'board_kit':
+      return 1150;
+  }
+}
+
+export function generateNeighborConsignmentOffer(
+  state: Pick<ShopState, 'day' | 'shopTier' | 'dailyNews' | 'upgrades'>
+): NeighborConsignmentOffer | null {
+  if (state.day < 2) return null;
+  const eligible = PHONE_CATALOG.filter(
+    (p) =>
+      p.releaseDay <= Math.max(state.day, 10) &&
+      (state.shopTier >= 2
+        ? p.tier === 'flagship' || p.tier === 'luxury'
+        : p.tier === 'mid' || p.tier === 'flagship')
+  );
+  const spec = pick(eligible.length > 0 ? eligible : PHONE_CATALOG);
+  const retailEstimate = roundPrice(spec.baseValue * 1.15);
+  const ownerShare = roundPrice(spec.baseValue * 0.84);
+  const depositCost = roundPrice(Math.max(1200, spec.baseValue * 0.12));
+  const owners = ['Komşu Ahmet Usta', 'Pasajlı Kemal Abi', 'Yan Dükkan Murat Usta'];
+  return {
+    id: makeId('consign'),
+    specId: spec.id,
+    ownerName: pick(owners),
+    depositCost,
+    ownerShare,
+    retailEstimate,
+    dayOffered: state.day,
+    accepted: false,
+  };
+}
+
+export const BASE_USD_TRY = 34.5;
+
+export function getFxPriceMultiplier(fxRate?: number): number {
+  const rate =
+    typeof fxRate === 'number' && Number.isFinite(fxRate) && fxRate > 15
+      ? fxRate
+      : BASE_USD_TRY;
+  // Grounded market pass-through: 75% of USD/TRY move reflects directly in phone prices (clamped 0.84..1.28)
+  const raw = 1 + ((rate - BASE_USD_TRY) / BASE_USD_TRY) * 0.75;
+  return Math.max(0.84, Math.min(1.28, raw));
+}
+
+export function getWholesaleTrustDiscountPct(wholesaleTrustCount = 0): number {
+  return Math.min(8, Math.max(0, Math.floor(wholesaleTrustCount)));
+}
+
+export function getWholesaleCreditUsed(tabs: WholesaleCreditTab[] = []): number {
+  return tabs.reduce((sum, t) => sum + t.amount, 0);
+}
+
+export function advanceDailyFxRate(
+  prevRate: number = BASE_USD_TRY,
+  prevHistory: number[] = [BASE_USD_TRY],
+  _nextDay: number = 2,
+  supplyWave?: MarketSupplyWave | null
+): {
+  fxRate: number;
+  fxPrevRate: number;
+  fxHistory: number[];
+  fxDeltaPct: number;
+} {
+  const safePrev =
+    typeof prevRate === 'number' && Number.isFinite(prevRate) && prevRate > 15
+      ? prevRate
+      : BASE_USD_TRY;
+  // Realistic daily FX drift (-2.4% to +2.8%) with gentle mean reversion + supply wave bias
+  let drift = (Math.random() - 0.48) * 0.048;
+  if (supplyWave?.kind === 'FX_SURGE') drift += 0.014;
+  if (supplyWave?.kind === 'FX_DIP') drift -= 0.015;
+  // Mean reversion toward 31.5 .. 41.5 band so economy stays healthy over 100+ days
+  const centerBias = (BASE_USD_TRY - safePrev) * 0.012;
+  const rawNext = safePrev * (1 + drift) + centerBias;
+  const fxRate = Math.round(Math.max(29.5, Math.min(43.5, rawNext)) * 100) / 100;
+  const fxDeltaPct = Math.round(((fxRate - safePrev) / safePrev) * 1000) / 10;
+  const fxHistory = [...(prevHistory ?? [safePrev]), fxRate].slice(-14);
+  return { fxRate, fxPrevRate: safePrev, fxHistory, fxDeltaPct };
+}
+
+const SPECIAL_ORDER_BUYERS = [
+  'Avukat Selin Hanım',
+  'Mimar Burak Bey',
+  'Doktor Mert Bey',
+  'Eczacı Zeynep Hanım',
+  'Kuyumcu Kemal Abi',
+  'Mühendis Emre Bey',
+  'Öğretmen Derya Hanım',
+  'Esnaf Hacı Murat',
+];
+
+export function generateSpecialCustomerOrder(
+  state: Pick<ShopState, 'day' | 'shopTier'>
+): SpecialCustomerOrder | null {
+  const tierAllowed: PhoneTier[] =
+    state.shopTier >= 4
+      ? ['mid', 'flagship', 'luxury']
+      : state.shopTier >= 2
+      ? ['entry', 'mid', 'flagship']
+      : ['entry', 'mid'];
+  const eligible = PHONE_CATALOG.filter(
+    (p) => p.releaseDay <= state.day && tierAllowed.includes(p.tier)
+  );
+  if (eligible.length === 0) return null;
+  const spec = pick(eligible);
+  const customerName = pick(SPECIAL_ORDER_BUYERS);
+  const minBattery = spec.tier === 'flagship' || spec.tier === 'luxury' ? 88 : 85;
+  const bonusPct = 16 + Math.floor(Math.random() * 7); // +16% to +22%
+  const duration = 3 + Math.floor(Math.random() * 2); // 3-4 days
+  return {
+    id: makeId('spord'),
+    customerName,
+    specId: spec.id,
+    brand: spec.brand,
+    model: spec.model,
+    minBattery,
+    bonusPct,
+    createdDay: state.day,
+    expiresDay: state.day + duration,
+    noteTr: `Kusursuz, pili en az %${minBattery} bir ${spec.brand} ${spec.model} bulursan piyasa üstü +%${bonusPct} nakit öderim.`,
+    noteEn: `Find me a spotless ${spec.brand} ${spec.model} with ≥${minBattery}% battery and I'll pay +${bonusPct}% above market in cash.`,
+  };
+}
+
 export function getDistributorWholesalePrice(
   spec: PhoneModelSpec,
   shopTier: number,
   dailyDiscountBrand?: string,
   legacyPath?: LegacyPathId,
   loyaltyUnits = 0,
-  flashDeal?: FlashWholesaleDeal | null
+  flashDeal?: FlashWholesaleDeal | null,
+  supplyWave?: MarketSupplyWave | null,
+  fxRate?: number,
+  wholesaleTrustCount = 0
 ): number {
   const dist = getDistributorForBrand(spec.brand);
   let mult = dist.wholesaleRatio;
@@ -593,6 +922,10 @@ export function getDistributorWholesalePrice(
   if (loyaltyUnits >= 2) {
     mult -= Math.min(0.06, Math.floor(loyaltyUnits / 2) * 0.02);
   }
+  const trustDiscPct = getWholesaleTrustDiscountPct(wholesaleTrustCount);
+  if (trustDiscPct > 0) {
+    mult -= trustDiscPct / 100;
+  }
   if (
     flashDeal &&
     !flashDeal.expired &&
@@ -603,14 +936,22 @@ export function getDistributorWholesalePrice(
   } else if (dailyDiscountBrand && dailyDiscountBrand === spec.brand) {
     mult -= 0.06;
   }
-  return roundPrice(spec.baseValue * Math.max(0.62, mult));
+  const waveMult = supplyWave?.wholesaleMultiplier ?? 1;
+  const fxMult = getFxPriceMultiplier(fxRate);
+  return roundPrice(spec.baseValue * Math.max(0.52, mult * waveMult * fxMult));
 }
 
 export function estimateBrandNewRetailValue(
   spec: PhoneModelSpec,
-  dailyNews?: DailyMarketEvent
+  dailyNews?: DailyMarketEvent,
+  supplyWave?: MarketSupplyWave | null,
+  fxRate?: number
 ): number {
-  let val = spec.baseValue * 1.18;
+  let val =
+    spec.baseValue *
+    1.18 *
+    (supplyWave?.retailMultiplier ?? 1) *
+    getFxPriceMultiplier(fxRate);
   if (dailyNews) {
     if (dailyNews.valueMultiplier) {
       const matchesBrand = dailyNews.brandBoost && spec.brand === dailyNews.brandBoost;
@@ -630,7 +971,8 @@ export function generateBrandNewPhone(
   spec: PhoneModelSpec,
   wholesaleCost: number,
   dailyNews?: DailyMarketEvent,
-  upgrades: UpgradeId[] = []
+  upgrades: UpgradeId[] = [],
+  supplyWave?: MarketSupplyWave | null
 ): PhoneDevice {
   const phone: PhoneDevice = {
     uid: makeId('new_phone'),
@@ -660,7 +1002,7 @@ export function generateBrandNewPhone(
     masterCrafted: false,
     isBrandNew: true,
   };
-  const retailFair = calculateMarketValue(phone, false, dailyNews, upgrades);
+  const retailFair = calculateMarketValue(phone, false, dailyNews, upgrades, undefined, supplyWave);
   phone.askingPrice = roundPrice(retailFair * 1.08);
   return phone;
 }
@@ -743,6 +1085,9 @@ export function countClaimableRewards(state: ShopState): number {
   const readyQuests = state.dailyQuests.filter(
     (q) => !q.claimed && q.progress >= q.target
   ).length;
+  const readyWeekly = (state.weeklyChallenges ?? []).filter(
+    (q) => !q.claimed && q.progress >= q.target
+  ).length;
   const readyMilestones = CAREER_MILESTONES.filter(
     (m) =>
       !state.claimedMilestoneIds.includes(m.id) &&
@@ -753,7 +1098,7 @@ export function countClaimableRewards(state: ShopState): number {
       !state.claimedChapterIds.includes(ch.id) &&
       getStoryChapterCurrentValue(state, ch) >= ch.target
   ).length;
-  return readyQuests + readyMilestones + readyChapters;
+  return readyQuests + readyWeekly + readyMilestones + readyChapters;
 }
 
 export function detectPlayerPlaystyle(
@@ -1001,6 +1346,124 @@ export function generateDailyQuests(
   }));
 }
 
+export function generateWeeklyChallenges(
+  day: number,
+  upgrades: UpgradeId[],
+  level = 1,
+  prestigeLevel = 0
+): DailyQuest[] {
+  const { weekNumber } = getWeeklyCycleInfo(day);
+  const scale =
+    (1.25 + Math.min(3.5, (weekNumber - 1) * 0.22 + (level - 1) * 0.16)) *
+    (1 + prestigeLevel * 0.35);
+  const tierBump = Math.min(4, Math.floor((Math.max(1, level) - 1) / 3) + prestigeLevel);
+
+  const repairTarget = 5 + tierBump * 2;
+  const tradeInTarget = 3 + Math.min(3, tierBump);
+  const leverageTarget = 6 + tierBump * 2;
+  const sellTarget = 8 + tierBump * 3;
+  const bargainTarget = 4 + tierBump * 2;
+  const teaTarget = 10 + tierBump * 3;
+
+  const candidates: Array<Omit<DailyQuest, 'id' | 'progress' | 'claimed'>> = [
+    {
+      kind: 'REPAIR_PHONE',
+      title: bi('Haftalık Tamir Maratonu', 'Weekly Repair Marathon'),
+      description: bi(
+        `Bu 7 gün içinde atölyede veya acil serviste ${repairTarget} arızalı cihaz onar.`,
+        `Repair ${repairTarget} faulty devices at your workshop or express desk this week.`
+      ),
+      target: repairTarget,
+      reward: roundPrice(10500 * scale),
+      xpReward: 320 + tierBump * 65,
+      difficultyTag: 'Usta İşi',
+      playstyleFocus: 'REPAIR_MASTER',
+    },
+    {
+      kind: 'COMPLETE_TRADE_IN',
+      title: bi('Haftalık Takas Ustası', 'Weekly Trade-In Master'),
+      description: bi(
+        `Bu hafta müşterilerle en az ${tradeInTarget} telefon takası anlaşması kapat.`,
+        `Close at least ${tradeInTarget} customer phone trade-in deals this week.`
+      ),
+      target: tradeInTarget,
+      reward: roundPrice(11500 * scale),
+      xpReward: 350 + tierBump * 70,
+      difficultyTag: 'Usta İşi',
+      playstyleFocus: 'TRADER_SHARK',
+    },
+    {
+      kind: 'USE_LEVERAGE',
+      title: bi('Kusur Avı Sezonu', 'Defect Hunter Season'),
+      description: bi(
+        `Bu hafta ekspertizde yakaladığın ${leverageTarget} gizli kusuru pazarlıkta koz olarak kullan.`,
+        `Expose ${leverageTarget} hidden defects during inspection and use them as leverage this week.`
+      ),
+      target: leverageTarget,
+      reward: roundPrice(9500 * scale),
+      xpReward: 290 + tierBump * 55,
+      difficultyTag: 'Usta İşi',
+      playstyleFocus: 'DETECTIVE',
+    },
+    {
+      kind: 'SELL_PHONE',
+      title: bi('Haftalık Vitrin Şampiyonu', 'Weekly Showcase Champion'),
+      description: bi(
+        `Bu 7 günlük sezonda vitrininden toplam ${sellTarget} telefon satışı gerçekleştir.`,
+        `Sell ${sellTarget} phones from your showcase during this 7-day cycle.`
+      ),
+      target: sellTarget,
+      reward: roundPrice(12000 * scale),
+      xpReward: 360 + tierBump * 70,
+      difficultyTag: 'Usta İşi',
+      playstyleFocus: 'TRADER_SHARK',
+    },
+    {
+      kind: 'BUY_BARGAIN',
+      title: bi('Pasaj Kelepir Kralı', 'Arcade Bargain King'),
+      description: bi(
+        `Bu hafta ${bargainTarget} telefonu gerçek piyasa değerinin altında satın al.`,
+        `Buy ${bargainTarget} devices below true market value this week.`
+      ),
+      target: bargainTarget,
+      reward: roundPrice(10200 * scale),
+      xpReward: 310 + tierBump * 60,
+      difficultyTag: 'Usta İşi',
+      playstyleFocus: 'TRADER_SHARK',
+    },
+    {
+      kind: 'SERVE_TEA',
+      title: bi('Pasajın Bereketli Çay Ocağı', 'Arcade Tea Hospitality'),
+      description: bi(
+        `Bu hafta ${teaTarget} müşteriye taze çay ikram ederek pasajda adını duyur.`,
+        `Serve fresh tea to ${teaTarget} customers across the week.`
+      ),
+      target: teaTarget,
+      reward: roundPrice(8200 * scale),
+      xpReward: 250 + tierBump * 45,
+      difficultyTag: 'Zorlu',
+      playstyleFocus: 'BALANCED',
+    },
+  ];
+
+  // Rotate deterministically + lightly vary so Week 1 always features Repair + Trade-In + another core challenge
+  const usable = upgrades.includes('repair_bench') || day >= 2
+    ? candidates
+    : candidates.filter((c) => c.kind !== 'REPAIR_PHONE' || weekNumber === 1);
+  const offset = ((weekNumber - 1) * 2) % usable.length;
+  const picked: Array<Omit<DailyQuest, 'id' | 'progress' | 'claimed'>> = [];
+  for (let i = 0; i < usable.length && picked.length < 3; i += 1) {
+    picked.push(usable[(offset + i) % usable.length]);
+  }
+
+  return picked.map((q, idx) => ({
+    ...q,
+    id: `weekly_w${weekNumber}_${idx}_${makeId('wq')}`,
+    progress: 0,
+    claimed: false,
+  }));
+}
+
 export interface PrestigePerkSpec {
   id: PrestigePerkId;
   cost: number;
@@ -1164,6 +1627,20 @@ export function buildCustomerFaultReport(
       symptom: bi(
         '“Kılıfsız kullandım, kasa kenarlarında ufak darbeler ve çizikler var.”',
         '“Used without a case, so the frame edges have noticeable scuffs.”'
+      ),
+    },
+    charging_port_loose: {
+      headline: bi('Şarj Girişi Şikayeti', 'Charging Port Issue'),
+      symptom: bi(
+        '“Şarj kablosunu hafif oynatınca temassızlık yapıyor, bazen hızlı şarj almıyor.”',
+        '“Charging cable disconnects if nudged and fast charging cuts in and out.”'
+      ),
+    },
+    speaker_muffled: {
+      headline: bi('Ses & Ahize Şikayeti', 'Speaker & Earpiece Note'),
+      symptom: bi(
+        '“Telefonla konuşurken karşı tarafın sesi biraz kısık geliyor, müzikte cızırtı var.”',
+        '“Calls sound quiet through the earpiece and the loudspeaker crackles at high volume.”'
       ),
     },
   };
@@ -1408,6 +1885,15 @@ export function getRepairCost(
     (defectId === 'liquid_damage' || defectId === 'camera_fog')
   ) {
     mult *= 0.8;
+  }
+  if (
+    upgrades.includes('express_repair_desk') &&
+    (defectId === 'battery_degraded' ||
+      defectId === 'battery_fake_chip' ||
+      defectId === 'charging_port_loose' ||
+      defectId === 'speaker_muffled')
+  ) {
+    mult *= 0.85;
   }
   if (upgrades.includes('laser_backglass')) {
     mult *= 0.88;
@@ -2099,7 +2585,9 @@ export function calculateMarketValue(
   onlyInspected = false,
   dailyNews?: DailyMarketEvent,
   upgrades?: UpgradeId[],
-  currentDay?: number
+  currentDay?: number,
+  supplyWave?: MarketSupplyWave | null,
+  fxRate?: number
 ): number {
   let penalty = 0;
   let visibleDefectCount = 0;
@@ -2114,7 +2602,7 @@ export function calculateMarketValue(
   let val = device.baseValue * (1 - cappedPenalty);
 
   if (device.isBrandNew) {
-    val *= 1.18;
+    val *= 1.18 * (supplyWave?.retailMultiplier ?? 1);
   } else if (visibleDefectCount === 0 && device.hasBoxAndCharger) {
     val *= 1.08;
   } else if (visibleDefectCount === 0) {
@@ -2126,6 +2614,21 @@ export function calculateMarketValue(
     if (upgrades?.includes('ultrasonic_cleaner')) craftBoost += 0.04;
     if (upgrades?.includes('micro_soldering')) craftBoost += 0.06;
     val *= craftBoost;
+  }
+
+  // Secondhand Cosmetic Detailing ("Sıfır Ayarında" +10% market appeal)
+  if (device.cosmeticRefurbished && !device.isBrandNew) {
+    val *= 1.1;
+  }
+
+  // Replacement part quality multiplier (Aftermarket -5% / OEM 0% / Genuine +7%)
+  if (device.partQualityUsed && PART_QUALITY_SPECS[device.partQualityUsed]) {
+    val *= PART_QUALITY_SPECS[device.partQualityUsed].valueMultiplier;
+  }
+
+  // Verified 5-second Pre-Delivery QC bench test confidence boost (+2%)
+  if (device.qcTested && !device.isBrandNew) {
+    val *= 1.02;
   }
 
   if (device.customMod && CUSTOM_MODS[device.customMod]) {
@@ -2163,6 +2666,46 @@ export function calculateMarketValue(
     }
   }
 
+  // Seasonal Turkish GSM retail calendar (Bayram, Okula Dönüş, Zam Öncesi, Yılbaşı IMEI)
+  if (currentDay) {
+    const seasonal = getSeasonalMarketPhase(currentDay);
+    if (seasonal.active) {
+      if (device.isBrandNew) {
+        val *= seasonal.brandNewMult;
+      } else if (device.tier === 'entry' || device.tier === 'mid') {
+        val *= seasonal.entryMidMult;
+      } else {
+        val *= seasonal.flagshipMult;
+      }
+      if (
+        device.imeiStatus === 'UNREGISTERED_OVERSEAS' &&
+        (!onlyInspected || device.inspected.imei)
+      ) {
+        val *= seasonal.overseasMult;
+      }
+    }
+  }
+
+  // Overseas IMEI remaining cellular signal days valuation curve
+  if (
+    device.imeiStatus === 'UNREGISTERED_OVERSEAS' &&
+    typeof device.overseasDaysLeft === 'number' &&
+    (!onlyInspected || device.inspected.imei)
+  ) {
+    if (device.overseasDaysLeft <= 2) {
+      val *= 0.84;
+    } else if (device.overseasDaysLeft <= 5) {
+      val *= 0.93;
+    } else if (device.overseasDaysLeft >= 11) {
+      val *= 1.12;
+    }
+  }
+
+  // Active aCloud / Google FRP account lock collapses resale value until unlocked or salvaged
+  if (device.accountLocked && !onlyInspected) {
+    val *= 0.45;
+  }
+
   // Stock aging depreciation when sitting unsold for 4+ days
   if (currentDay) {
     const aging = getStockAgingInfo(device, currentDay);
@@ -2171,7 +2714,247 @@ export function calculateMarketValue(
     }
   }
 
+  // Live USD/TRY FX rate pass-through
+  if (typeof fxRate === 'number' && Number.isFinite(fxRate)) {
+    val *= getFxPriceMultiplier(fxRate);
+  }
+
   return roundPrice(Math.max(1500, val));
+}
+
+export function getDaysUntilNewYearImeiReset(day: number): number {
+  const safeDay = Math.max(1, Math.floor(day));
+  const rem = safeDay % 15;
+  return rem === 0 ? 0 : 15 - rem;
+}
+
+/**
+ * Deterministic 15-day Turkish retail market cycle with 2-3 day advance forecast
+ * so players can read the morning newspaper and stock up ahead of demand spikes.
+ */
+export function getSeasonalMarketPhase(day: number): SeasonalMarketPhase {
+  const safeDay = Math.max(1, Math.floor(day));
+  const cycleDay = ((safeDay - 1) % 15) + 1; // 1..15
+
+  // Days 4-5: Okula Dönüş (Entry/Mid + Accessories surge)
+  if (cycleDay === 4 || cycleDay === 5) {
+    return {
+      id: 'BACK_TO_SCHOOL',
+      active: true,
+      titleTr: 'Okula Dönüş Sezonu',
+      titleEn: 'Back to School Rush',
+      summaryTr: 'Öğrenci bütçeli giriş/orta segment telefonlar +%12 değerlendi, aksesuar satışı patladı!',
+      summaryEn: 'Entry/mid student phones +12% value and accessory demand surged!',
+      badgeTr: '🎒 Okula Dönüş',
+      badgeEn: '🎒 Back to School',
+      daysLeft: 6 - cycleDay,
+      brandNewMult: 1.04,
+      entryMidMult: 1.12,
+      flagshipMult: 1.0,
+      overseasMult: 1.0,
+      accessoryDemandMult: 1.4,
+    };
+  }
+
+  // Days 8-9: Bayram Haftası (Brand-new & Flagship surge)
+  if (cycleDay === 8 || cycleDay === 9) {
+    return {
+      id: 'BAYRAM',
+      active: true,
+      titleTr: 'Bayram Alışverişi Haftası',
+      titleEn: 'Holiday Shopping Week',
+      summaryTr: 'Bayram hediyesi telaşı: Sıfır kapalı kutu +%15, amiral gemisi +%10 prim yaptı!',
+      summaryEn: 'Holiday gifting rush: Brand-new phones +15%, flagships +10%!',
+      badgeTr: '🌙 Bayram Haftası',
+      badgeEn: '🌙 Holiday Rush',
+      daysLeft: 10 - cycleDay,
+      brandNewMult: 1.15,
+      entryMidMult: 1.06,
+      flagshipMult: 1.1,
+      overseasMult: 1.02,
+      accessoryDemandMult: 1.25,
+    };
+  }
+
+  // Days 12-13: ÖTV / Kur Zammı Öncesi (Panic buying across all phones)
+  if (cycleDay === 12 || cycleDay === 13) {
+    return {
+      id: 'PRE_TAX_HIKE',
+      active: true,
+      titleTr: 'Zam Öncesi Alım Dalgası',
+      titleEn: 'Pre-Tax Price Surge',
+      summaryTr: 'Yeni vergi/kur zammı söylentisi piyasayı hareketlendirdi: Tüm cihazlar +%11 değerli!',
+      summaryEn: 'Price hike rumors sparked panic buying: all devices +11% value!',
+      badgeTr: '📈 Zam Öncesi',
+      badgeEn: '📈 Pre-Hike Rush',
+      daysLeft: 14 - cycleDay,
+      brandNewMult: 1.13,
+      entryMidMult: 1.09,
+      flagshipMult: 1.11,
+      overseasMult: 1.08,
+      accessoryDemandMult: 1.15,
+    };
+  }
+
+  // Day 15: Yılbaşı IMEI Şebeke Yenilenmesi
+  if (cycleDay === 15) {
+    return {
+      id: 'NEW_YEAR_IMEI',
+      active: true,
+      titleTr: 'Yılbaşı IMEI Süre Yenilenmesi',
+      titleEn: 'New Year IMEI Signal Reset',
+      summaryTr: 'Yurt dışı cihazların tüm şebeke süreleri 15 güne sıfırlandı! Yurt dışı telefonlar +%18 primli!',
+      summaryEn: 'All overseas phones reset to 15 signal days! Overseas value +18%!',
+      badgeTr: '📡 Yılbaşı IMEI',
+      badgeEn: '📡 IMEI Reset',
+      daysLeft: 1,
+      brandNewMult: 1.06,
+      entryMidMult: 1.02,
+      flagshipMult: 1.06,
+      overseasMult: 1.18,
+      accessoryDemandMult: 1.15,
+    };
+  }
+
+  // Calm days with 1-3 day advance forecasts so players can stock up strategically
+  if (cycleDay <= 3) {
+    return {
+      id: 'NORMAL',
+      active: false,
+      titleTr: 'Normal Piyasa',
+      titleEn: 'Normal Market',
+      summaryTr: 'Piyasa sakin. Yaklaşan sezon için şimdiden ucuza stok toplayabilirsin.',
+      summaryEn: 'Calm market. Stock up early ahead of the upcoming retail wave.',
+      badgeTr: 'Sakin Piyasa',
+      badgeEn: 'Calm Market',
+      daysLeft: 0,
+      upcomingInDays: 4 - cycleDay,
+      upcomingTitleTr: 'Okula Dönüş Sezonu',
+      upcomingTitleEn: 'Back to School Rush',
+      upcomingTipTr: 'Giriş/orta segment telefon ve aksesuar stoğu hazırlayanlar +%12 kâr edecek.',
+      upcomingTipEn: 'Stocking entry/mid phones and accessories yields +12% boost.',
+      brandNewMult: 1,
+      entryMidMult: 1,
+      flagshipMult: 1,
+      overseasMult: 1,
+      accessoryDemandMult: 1,
+    };
+  }
+  if (cycleDay <= 7) {
+    return {
+      id: 'NORMAL',
+      active: false,
+      titleTr: 'Normal Piyasa',
+      titleEn: 'Normal Market',
+      summaryTr: 'Bayram haftası yaklaşıyor; sıfır kutu ve amiral gemisi cihazlara talep artacak.',
+      summaryEn: 'Holiday rush approaching; brand-new and flagship demand will spike.',
+      badgeTr: 'Sakin Piyasa',
+      badgeEn: 'Calm Market',
+      daysLeft: 0,
+      upcomingInDays: 8 - cycleDay,
+      upcomingTitleTr: 'Bayram Alışverişi Haftası',
+      upcomingTitleEn: 'Holiday Shopping Week',
+      upcomingTipTr: 'Sıfır kutu +%15 ve amiral gemisi +%10 değerlenecek; şimdiden vitrini doldur.',
+      upcomingTipEn: 'Brand-new +15% and flagships +10% soon; fill showcase early.',
+      brandNewMult: 1,
+      entryMidMult: 1,
+      flagshipMult: 1,
+      overseasMult: 1,
+      accessoryDemandMult: 1,
+    };
+  }
+  if (cycleDay <= 11) {
+    return {
+      id: 'NORMAL',
+      active: false,
+      titleTr: 'Normal Piyasa',
+      titleEn: 'Normal Market',
+      summaryTr: 'Zam söylentisi kulislerde dolaşıyor; birkaç güne alım dalgası bekleniyor.',
+      summaryEn: 'Tax/FX hike rumors circulating; a buying rush is expected soon.',
+      badgeTr: 'Sakin Piyasa',
+      badgeEn: 'Calm Market',
+      daysLeft: 0,
+      upcomingInDays: 12 - cycleDay,
+      upcomingTitleTr: 'Zam Öncesi Alım Dalgası',
+      upcomingTitleEn: 'Pre-Tax Price Surge',
+      upcomingTipTr: 'Tüm segmentlerde +%11 yükseliş bekleniyor; temiz cihazları elde tut.',
+      upcomingTipEn: 'All tiers expected +11% soon; hold clean stock.',
+      brandNewMult: 1,
+      entryMidMult: 1,
+      flagshipMult: 1,
+      overseasMult: 1,
+      accessoryDemandMult: 1,
+    };
+  }
+  return {
+    id: 'NORMAL',
+    active: false,
+    titleTr: 'Normal Piyasa',
+    titleEn: 'Normal Market',
+    summaryTr: 'Yılbaşı IMEI süre yenilenmesi kapıda! Süresi azalan yurt dışı cihazları ucuza kapat.',
+    summaryEn: 'New Year IMEI reset is tomorrow! Buy expiring overseas phones cheap now.',
+    badgeTr: 'Sakin Piyasa',
+    badgeEn: 'Calm Market',
+    daysLeft: 0,
+    upcomingInDays: 15 - cycleDay,
+    upcomingTitleTr: 'Yılbaşı IMEI Süre Yenilenmesi',
+    upcomingTitleEn: 'New Year IMEI Signal Reset',
+    upcomingTipTr: 'Yarın tüm yurt dışı telefonların şebekesi 15 güne sıfırlanır ve +%18 değerlenir!',
+    upcomingTipEn: 'Tomorrow all overseas phones reset to 15 signal days & gain +18% value!',
+    brandNewMult: 1,
+    entryMidMult: 1,
+    flagshipMult: 1,
+    overseasMult: 1,
+    accessoryDemandMult: 1,
+  };
+}
+
+const CORPORATE_CLIENTS = [
+  { company: 'Yıldız Emlak Ofisi', contact: 'Bülent Bey (Müdür)' },
+  { company: 'Anadolu Lojistik A.Ş.', contact: 'Selma Hanım (İK)' },
+  { company: 'Marmara Saha Satış', contact: 'Tamer Bey (Operasyon)' },
+  { company: 'Kaya Mühendislik', contact: 'Derya Hanım (Satın Alma)' },
+  { company: 'Pasaj Kurye Filosu', contact: 'Orhan Bey (Filo Şefi)' },
+];
+
+export function generateCorporateFleetOrder(
+  state: ShopState,
+  day: number
+): CorporateFleetOrder | null {
+  if (day < 4 || state.reputation < 3.2) return null;
+  if ((state.corporateOrders?.length ?? 0) >= 1) return null;
+  if (Math.random() > 0.45) return null;
+
+  const client = pick(CORPORATE_CLIENTS);
+  const eligibleTiers: PhoneTier[] =
+    state.level >= 7
+      ? ['mid', 'flagship']
+      : state.level >= 3
+      ? ['entry', 'mid']
+      : ['entry'];
+  const tier = pick(eligibleTiers);
+  const tierMap: Record<PhoneTier, { tr: string; en: string; bonus: number }> = {
+    entry: { tr: 'Giriş Segment', en: 'Entry Tier', bonus: 0.22 },
+    mid: { tr: 'Orta Segment', en: 'Mid Tier', bonus: 0.24 },
+    flagship: { tr: 'Amiral Gemisi', en: 'Flagship Tier', bonus: 0.26 },
+    luxury: { tr: 'Lüks Segment', en: 'Luxury Tier', bonus: 0.26 },
+  };
+  const info = tierMap[tier];
+
+  return {
+    id: makeId('corp'),
+    companyName: client.company,
+    contactName: client.contact,
+    tier,
+    tierLabelTr: info.tr,
+    tierLabelEn: info.en,
+    requiredCount: 3,
+    deliveredCount: 0,
+    accumulatedValue: 0,
+    bonusRatio: info.bonus,
+    createdDay: day,
+    expiresDay: day + 5,
+  };
 }
 
 export interface DeviceValuationBreakdown {
@@ -2439,13 +3222,14 @@ export function getPatienceLabel(patience: number): {
 export function getListingDemand(
   device: PhoneDevice,
   dailyNews?: DailyMarketEvent,
-  upgrades?: UpgradeId[]
+  upgrades?: UpgradeId[],
+  supplyWave?: MarketSupplyWave | null
 ): {
   label: string;
   tone: 'positive' | 'warning' | 'danger';
   hint: string;
 } {
-  const fair = calculateMarketValue(device, false, dailyNews, upgrades);
+  const fair = calculateMarketValue(device, false, dailyNews, upgrades, undefined, supplyWave);
   const ratio = device.askingPrice / fair;
   if (ratio <= 1.04) {
     return {
@@ -2523,6 +3307,8 @@ export function generatePhoneDevice(
     'liquid_damage',
     'camera_fog',
     'cosmetic_worn',
+    'charging_port_loose',
+    'speaker_muffled',
   ];
 
   let defectCount = 1;
@@ -2601,6 +3387,17 @@ export function generatePhoneDevice(
     sellerClaim = pick(SELLER_CLAIM_LINES[sellerClaimCategory].truth);
   }
 
+  // Overseas IMEI signal days remaining (low remaining days = cheap bargain before New Year reset!)
+  const overseasDaysLeft =
+    imeiStatus === 'UNREGISTERED_OVERSEAS'
+      ? Math.max(1, Math.min(12, Math.floor(Math.random() * 11) + 1))
+      : undefined;
+
+  // aCloud / Google FRP account lock risk on 2nd-hand phones (Day 2+)
+  const accountLockChance =
+    day < 2 ? 0 : archetypeId === 'hustler' ? 0.28 : archetypeId === 'uncle' ? 0.16 : 0.12;
+  const accountLocked = Math.random() < accountLockChance;
+
   return {
     uid: makeId('phone'),
     specId: spec.id,
@@ -2617,6 +3414,8 @@ export function generatePhoneDevice(
     batteryCycles,
     imeiNumber: generateImeiNumber(imeiStatus === 'TR_REGISTERED'),
     imeiStatus,
+    overseasDaysLeft,
+    accountLocked,
     warrantyMonths,
     defects: chosen,
     repairedDefects: [],
@@ -2675,6 +3474,23 @@ export function createSellerEncounter(state: ShopState): CustomerEncounter {
   );
   const device = generatePhoneDevice(spec, archetypeId, state.day);
 
+  // Stolen / Receiptless Suspicious Phone chance (from Day 2+, tempting low price!)
+  const stolenChance =
+    state.day >= 2
+      ? archetypeId === 'hustler'
+        ? 0.22
+        : archetypeId === 'student'
+        ? 0.1
+        : 0.08
+      : 0;
+  const isStolenSuspect = Math.random() < stolenChance;
+  if (isStolenSuspect) {
+    device.isStolenSuspect = true;
+    device.hasBoxAndCharger = false;
+    device.sellerClaim = 'Faturasını evde unuttum abi, acil nakit lazım diye uyguna veriyorum.';
+    device.sellerClaimCategory = 'imei';
+  }
+
   let apprenticeNote: string | null = null;
   if (state.staff.includes('apprentice')) {
     const appLvl = state.staffLevels?.apprentice ?? 1;
@@ -2691,26 +3507,48 @@ export function createSellerEncounter(state: ShopState): CustomerEncounter {
     };
     categories.forEach((c) => {
       device.inspected[c] = true;
+      if (c === 'imei') {
+        device.receiptChecked = true;
+        if (device.isStolenSuspect) {
+          device.stolenExposed = true;
+        }
+      }
     });
-    apprenticeNote = `Çırak Emre (Sv.${appLvl}) ${categories.map((c) => catNames[c]).join(', ')} testini önceden tamamladı.`;
+    apprenticeNote = device.stolenExposed
+      ? `⚠️ Çırak Emre (Sv.${appLvl}) IMEI & BTK sorgusunda ÇALINTI İHBARI yakaladı! Sakın alma, reddedip itibar kazan!`
+      : `Çırak Emre (Sv.${appLvl}) ${categories.map((c) => catNames[c]).join(', ')} testini önceden tamamladı.`;
   }
 
-  const realValue = calculateMarketValue(device, false, state.dailyNews, state.upgrades);
+  const realValue = calculateMarketValue(
+    device,
+    false,
+    state.dailyNews,
+    state.upgrades,
+    state.day,
+    state.marketSupplyWave,
+    state.fxRate
+  );
   const perceivedValue =
     realValue + (device.baseValue - realValue) * (archetypeId === 'hustler' ? 0.78 : 0.5);
-  const initialAsk = roundPrice(
-    perceivedValue * (1.03 + arch.markupTendency * (0.7 + Math.random() * 0.5))
-  );
+  const initialAsk = isStolenSuspect
+    ? roundPrice(Math.max(1500, realValue * (0.56 + Math.random() * 0.11)))
+    : roundPrice(
+        perceivedValue * (1.03 + arch.markupTendency * (0.7 + Math.random() * 0.5))
+      );
 
   // Tighter, fierier seller secret limit + ~18% realistic "bad deal / stubborn seller" chance!
   // Sharp players spot the loss risk in the valuation breakdown and walk away; careless buyers can lose money.
   const hasCctv = state.upgrades.includes('cctv_security');
   const hasEspresso = state.upgrades.includes('espresso_bar');
+  const hasAppraisalScanner = state.upgrades.includes('ai_appraisal_scanner');
   const stubbornChance =
     (archetypeId === 'hustler' ? 0.24 : archetypeId === 'uncle' ? 0.2 : 0.12) *
-    (hasCctv ? 0.65 : 1);
-  const isStubbornOverpriced = Math.random() < stubbornChance;
-  const minRatio = isStubbornOverpriced
+    (hasCctv ? 0.65 : 1) *
+    (hasAppraisalScanner ? 0.75 : 1);
+  const isStubbornOverpriced = !isStolenSuspect && Math.random() < stubbornChance;
+  const minRatio = isStolenSuspect
+    ? 0.45 + Math.random() * 0.08
+    : isStubbornOverpriced
     ? 0.93 + Math.random() * 0.13
     : archetypeId === 'student'
     ? 0.69 + Math.random() * 0.09
@@ -2727,8 +3565,10 @@ export function createSellerEncounter(state: ShopState): CustomerEncounter {
     {
       id: makeId('msg'),
       speaker: 'customer',
-      text: pick(SELLER_OPENING_LINES[archetypeId]),
-      tone: 'neutral',
+      text: isStolenSuspect
+        ? `Usta acelem var, kutusu faturası evde kaldı ama ${device.brand} ${device.model} tertemiz. Hemen nakit ${formatTRY(initialAsk)} ver al götür, kimse duymasın!`
+        : pick(SELLER_OPENING_LINES[archetypeId]),
+      tone: isStolenSuspect ? 'warning' : 'neutral',
     },
   ];
   if (apprenticeNote) {
@@ -2753,6 +3593,7 @@ export function createSellerEncounter(state: ShopState): CustomerEncounter {
     baseMood +
       (state.legacyPath === 'SOCIAL_HUSTLER' ? 10 : 0) +
       (hasEspresso ? 8 : 0) +
+      (hasAppraisalScanner ? 6 : 0) +
       outfitBonus.moodBonus
   );
   const requiredRounds =
@@ -2838,7 +3679,15 @@ export function createBuyerEncounter(
   const arch = CUSTOMER_ARCHETYPES[archetypeId];
   const customerName = pick(arch.names);
 
-  const realValue = calculateMarketValue(targetDevice, false, state.dailyNews, state.upgrades);
+  const realValue = calculateMarketValue(
+    targetDevice,
+    false,
+    state.dailyNews,
+    state.upgrades,
+    state.day,
+    state.marketSupplyWave,
+    state.fxRate
+  );
   const reputationBoost = 1 + (state.reputation - 2.5) * 0.045;
   const prestigeBoost = 1 + Math.min(0.24, prestige * 0.001);
   const newsBudgetBoost = state.dailyNews.buyerBudgetMultiplier ?? 1;
@@ -2851,14 +3700,21 @@ export function createBuyerEncounter(
     : 0;
   const salesRepBoost = salesRepLvl > 0 ? 1 + Math.min(0.22, 0.03 + salesRepLvl * 0.02) : 1;
 
-  // Check if a happy past customer returns as a Regular (Müdavim)
+  // Check if a happy past customer returns as a Regular (Müdavim) OR sends a Referral (Referans Müşteri)
   const happyPast = (state.soldHistory ?? []).filter((r) => r.wasHappy);
   const returningRecord =
-    happyPast.length > 0 && Math.random() < (hasCloudCrm ? 0.55 : 0.34)
+    happyPast.length > 0 && Math.random() < (hasCloudCrm ? 0.45 : 0.28)
       ? pick(happyPast)
       : null;
   const isRegular = Boolean(returningRecord);
-  const regularBoost = isRegular ? 1.1 : 1;
+  const referralSource =
+    !isRegular && happyPast.length > 0 && Math.random() < (hasCloudCrm ? 0.42 : 0.3)
+      ? pick(happyPast)
+      : null;
+  const gossipScore = state.neighborhoodGossip?.score ?? 0;
+  const gossipBudgetMult =
+    gossipScore >= 2 ? 1.06 : gossipScore <= -2 ? 0.93 : 1;
+  const regularBoost = isRegular ? 1.1 : referralSource ? 1.07 : 1;
 
   const finalArchId = returningRecord ? returningRecord.archetypeId : archetypeId;
   const finalArch = CUSTOMER_ARCHETYPES[finalArchId];
@@ -2894,6 +3750,7 @@ export function createBuyerEncounter(
       levelPersuasionBoost *
       salesRepBoost *
       regularBoost *
+      gossipBudgetMult *
       vipBoost
   );
 
@@ -2922,8 +3779,20 @@ export function createBuyerEncounter(
       ? ` (${targetDevice.bundledAccessories.length} aksesuarlı kombin paket)`
       : '';
 
+  const referralNote = referralSource
+    ? `Referans: Geçen günlerde ${referralSource.customerName} senden ${referralSource.deviceName} almıştı, o gönderdi (+Güven)`
+    : gossipScore <= -2
+    ? 'Mahalle Dedikodusu: Pasajda sert pazarlık yaptığın konuşuluyor (-Sabır)'
+    : gossipScore >= 2
+    ? 'Mahalle Dedikodusu: Pasajda dürüstlüğün konuşuluyor (+Güven)'
+    : undefined;
+
   const openingLine = returningRecord
     ? `Selam usta, beni tanıdın mı? Geçen senden aldığım ${returningRecord.deviceName} taş gibi çıktı! Şimdi bu ${targetDevice.brand} ${targetDevice.model}${bundleNote} için geldim, etiket ${formatTRY(stickerPrice)} ama müdavim indirimiyle ${formatTRY(initialOffer)} yapalım!${installmentSuffix}`
+    : referralSource
+    ? `Kolay gelsin usta! Geçen hafta yakınım ${referralSource.customerName} senden ${referralSource.deviceName} almıştı, çok övdü; beni o gönderdi! Bu ${targetDevice.brand} ${targetDevice.model}${bundleNote} için ${formatTRY(initialOffer)} düşündüm, anlaşırız değil mi?${installmentSuffix}`
+    : gossipScore <= -2
+    ? `Selam, mahallede fiyatlarının biraz sert olduğu konuşuluyor ama yine de bakayım dedim. Etiketin ${formatTRY(stickerPrice)}, ben ${formatTRY(initialOffer)} veririm.${installmentSuffix}`
     : targetDevice.isBrandNew
     ? `Merhaba usta! Vitrindeki sıfır kapalı kutu ${targetDevice.brand} ${targetDevice.model}${bundleNote} dikkatimi çekti. Etiketi ${formatTRY(stickerPrice)} ama ${formatTRY(initialOffer)} yaparsan hemen alırım!${installmentSuffix}`
     : `${pick(BUYER_OPENING_LINES[finalArchId])} Etiketin ${formatTRY(stickerPrice)}, ben ${formatTRY(initialOffer)} verebilirim.${installmentSuffix}`;
@@ -2936,13 +3805,17 @@ export function createBuyerEncounter(
       : targetDevice.isBrandNew
       ? 68
       : 60;
-  const startingMoodScore = Math.min(
-    98,
-    baseBuyerMood +
-      (state.legacyPath === 'SOCIAL_HUSTLER' ? 10 : 0) +
-      (isRegular ? 14 : 0) +
-      (hasEspresso ? 8 : 0) +
-      outfitBonus.moodBonus
+  const startingMoodScore = Math.max(
+    28,
+    Math.min(
+      98,
+      baseBuyerMood +
+        (state.legacyPath === 'SOCIAL_HUSTLER' ? 10 : 0) +
+        (isRegular ? 14 : referralSource ? 10 : 0) +
+        (gossipScore >= 2 ? 7 : gossipScore <= -2 ? -10 : 0) +
+        (hasEspresso ? 8 : 0) +
+        outfitBonus.moodBonus
+    )
   );
 
   return {
@@ -2952,6 +3825,8 @@ export function createBuyerEncounter(
     customerName: finalName,
     customerTitle: isRegular
       ? `${finalArch.title} · Müdavim Müşteri`
+      : referralSource
+      ? `${finalArch.title} · Referansla Geldi`
       : targetDevice.isBrandNew
       ? `${finalArch.title} · Sıfır Cihaz Alıcısı`
       : finalArch.title,
@@ -2959,12 +3834,22 @@ export function createBuyerEncounter(
     device: { ...targetDevice, askingPrice: stickerPrice },
     isRegular,
     regularNote: isRegular ? pick(REGULAR_GREETING_NOTES) : undefined,
+    referralNote,
     wantsInstallment,
     posAccepted: false,
     customerPrice: initialOffer,
     initialCustomerPrice: initialOffer,
     secretLimit: cappedSecretLimit,
-    patience: Math.min(100, finalArch.startingPatience + (isRegular ? 10 : 0) + outfitBonus.patienceBonus),
+    patience: Math.max(
+      45,
+      Math.min(
+        100,
+        finalArch.startingPatience +
+          (isRegular ? 10 : referralSource ? 8 : 0) +
+          (gossipScore <= -2 ? -8 : 0) +
+          outfitBonus.patienceBonus
+      )
+    ),
     maxPatience: 100,
     moodScore: startingMoodScore,
     mood: deriveMoodFromScore(startingMoodScore),
@@ -3021,6 +3906,15 @@ export function createTradeInEncounter(
 
   // FIX: Pass minDefects = 0 (NOT apprenticeLvl!) and run proper Çırak Emre auto-inspection!
   const tradeInDevice = generatePhoneDevice(tradeSpec, finalArchId, state.day, 0);
+  const tradeInStolenChance =
+    state.day >= 2 ? (finalArchId === 'hustler' ? 0.22 : 0.1) : 0;
+  if (Math.random() < tradeInStolenChance) {
+    tradeInDevice.isStolenSuspect = true;
+    tradeInDevice.hasBoxAndCharger = false;
+    tradeInDevice.sellerClaim =
+      'Takas vereceğim cihazın faturasını kaybettim usta, temiz cihaz hemen anlaşalım.';
+    tradeInDevice.sellerClaimCategory = 'imei';
+  }
   let apprenticeNote: string | null = null;
   if (state.staff.includes('apprentice')) {
     const appLvl = state.staffLevels?.apprentice ?? 1;
@@ -3039,15 +3933,30 @@ export function createTradeInEncounter(
     };
     categories.forEach((c) => {
       tradeInDevice.inspected[c] = true;
+      if (c === 'imei') {
+        tradeInDevice.receiptChecked = true;
+        if (tradeInDevice.isStolenSuspect) {
+          tradeInDevice.stolenExposed = true;
+        }
+      }
     });
-    apprenticeNote = `Çırak Emre (Sv.${appLvl}) takas cihazında ${categories.map((c) => catNames[c]).join(', ')} testini önceden tamamladı.`;
+    apprenticeNote = tradeInDevice.stolenExposed
+      ? `⚠️ Çırak Emre (Sv.${appLvl}) takas cihazında BTK ÇALINTI İHBARI yakaladı! Takası reddedip ihbar ederek +İtibar kazan!`
+      : `Çırak Emre (Sv.${appLvl}) takas cihazında ${categories.map((c) => catNames[c]).join(', ')} testini önceden tamamladı.`;
   }
 
   const stickerPrice =
     targetDevice.askingPrice > 0
       ? targetDevice.askingPrice
       : roundPrice(
-          calculateMarketValue(targetDevice, false, state.dailyNews, state.upgrades) * 1.15
+          calculateMarketValue(
+            targetDevice,
+            false,
+            state.dailyNews,
+            state.upgrades,
+            state.day,
+            state.marketSupplyWave
+          ) * 1.15
         );
   const tradeFairVal = calculateMarketValue(
     tradeInDevice,
@@ -3147,17 +4056,26 @@ export function createWarrantyClaimEncounter(
       !r.wasDisclosed &&
       (r.wasOverseas || r.hadDefects || (r.repairedDefects?.length ?? 0) > 0)
   );
-  const faultyFirst = candidates.filter((r) => r.hadDefects);
+  const aftermarketRisk = candidates.filter(
+    (r) => r.partQualityUsed === 'AFTERMARKET' && state.day - r.daySold >= 2
+  );
+  const faultyFirst = candidates.filter(
+    (r) => r.hadDefects && r.partQualityUsed !== 'GENUINE_SERVICE'
+  );
 
   let record = scheduledDue[0] ?? null;
+  if (!record && aftermarketRisk.length > 0 && Math.random() < (hasCctv ? 0.34 : 0.48)) {
+    record = aftermarketRisk[0];
+  }
   if (!record && undisclosedRisk.length > 0 && Math.random() < (hasCctv ? 0.55 : 0.78)) {
     record = undisclosedRisk[0];
   }
   if (!record && faultyFirst.length > 0 && Math.random() < (hasCctv ? 0.5 : 0.8)) {
     record = faultyFirst[0];
   }
-  if (!record && Math.random() < (hasCctv ? 0.12 : 0.24)) {
-    record = pick(candidates);
+  if (!record && Math.random() < (hasCctv ? 0.1 : 0.2)) {
+    const nonGenuine = candidates.filter((r) => r.partQualityUsed !== 'GENUINE_SERVICE');
+    if (nonGenuine.length > 0) record = pick(nonGenuine);
   }
   if (!record) return null;
 
@@ -3209,6 +4127,16 @@ export function createWarrantyClaimEncounter(
       customerComplaint:
         'bu telefon yurtdışı kayıtsız çıktı, BTK’dan kapanma mesajı geldi! Satarken hiç söylemedin!',
     },
+    charging_port_loose: {
+      detail: 'Şarj soketi temassızlık yapmaya başladı, cihaz yalnızca kabloyu bükünce şarj oluyor.',
+      customerComplaint:
+        'şarj soketi sağlam demiştin ama iki günde kabloyu oynatmadan şarj almaz oldu!',
+    },
+    speaker_muffled: {
+      detail: 'Ahize ve alt hoparlör cızırtı yapıyor, telefon görüşmelerinde ses boğuk çıkıyor.',
+      customerComplaint:
+        'hoparlör temizlendi demiştin ama konuşurken ses cızırtılı ve boğuk geliyor!',
+    },
   };
 
   let chosenDefectId: DefectId;
@@ -3221,7 +4149,14 @@ export function createWarrantyClaimEncounter(
     const partLabel = DEFECT_CATALOG[chosenDefectId].shortLabel;
     introReason = `${daysElapsed} gün önce "${partLabel} tamir edildi, sorunsuz" deyip verdiğin ${record.deviceName} cihazında yine sıkıntı çıktı — `;
   } else {
-    chosenDefectId = pick(['screen_crack', 'battery_degraded', 'camera_fog', 'liquid_damage'] as DefectId[]);
+    chosenDefectId = pick([
+      'screen_crack',
+      'battery_degraded',
+      'camera_fog',
+      'liquid_damage',
+      'charging_port_loose',
+      'speaker_muffled',
+    ] as DefectId[]);
     introReason = `${daysElapsed} gün önce (${record.daySold}. gün) senden aldığım ${record.deviceName} cihazında ${
       record.hadDefects ? 'söylemediğin arıza büyüdü — ' : 'sorun çıktı — '
     }`;
@@ -3299,12 +4234,19 @@ export function createDataRecoveryEncounter(state: ShopState): CustomerEncounter
   const spec = pickPhoneSpecForDay(state.day, state.cash, state.shopTier, archetypeId, false);
   const device = generatePhoneDevice(spec, archetypeId, state.day, 0);
 
+  const jobTitleSuffix =
+    job.jobKind === 'FRP_UNLOCK'
+      ? 'Ekran Kilidi & FRP Masası'
+      : job.jobKind === 'FIRMWARE_FLASH'
+      ? 'USB Yazılım Masası'
+      : 'Veri Kurtarma Masası';
+
   return {
     id: makeId('data_enc'),
     type: 'DATA_RECOVERY',
     archetypeId,
     customerName: pick(arch.names),
-    customerTitle: `${arch.title} · Veri Kurtarma & Yazılım`,
+    customerTitle: `${arch.title} · ${jobTitleSuffix}`,
     portraitPath: arch.portraitPath,
     device,
     dataRecoveryJob: job,
@@ -3423,6 +4365,8 @@ export function createExpressRepairEncounter(state: ShopState): CustomerEncounte
     'battery_degraded',
     'liquid_damage',
     'camera_fog',
+    'charging_port_loose',
+    'speaker_muffled',
   ];
   const defectId = pick(repairableDefects);
   const def = DEFECT_CATALOG[defectId];
@@ -3439,9 +4383,49 @@ export function createExpressRepairEncounter(state: ShopState): CustomerEncounte
     state.legacyPath
   );
   const cleanRoomMult = state.upgrades.includes('clean_room_lab') ? 1.35 : 1;
-  const payout = roundPrice((partCost + 1800 + spec.baseValue * 0.06) * cleanRoomMult);
+  const expressDeskMult = state.upgrades.includes('express_repair_desk') ? 1.25 : 1;
+  const payout = roundPrice(
+    (partCost + 1800 + spec.baseValue * 0.06) * cleanRoomMult * expressDeskMult
+  );
 
   const expressFaultReport = buildCustomerFaultReport(device, archetypeId, true);
+  const secondaryCandidates = repairableDefects.filter((d) => d !== defectId);
+  const hasSecondaryHidden = state.day >= 2 && secondaryCandidates.length > 0 && Math.random() < 0.58;
+  const secondaryHiddenDefectId = hasSecondaryHidden ? pick(secondaryCandidates) : undefined;
+  const secondaryDefectCost = secondaryHiddenDefectId
+    ? getRepairCost(
+        secondaryHiddenDefectId,
+        state.upgrades,
+        state.dailyNews,
+        false,
+        state.level,
+        state.legacyPath
+      )
+    : undefined;
+  const secondaryDefectExtraPayout =
+    secondaryHiddenDefectId && secondaryDefectCost !== undefined
+      ? roundPrice((secondaryDefectCost + 1350 + spec.baseValue * 0.04) * expressDeskMult)
+      : undefined;
+
+  const customerPreferredPart: PartQualityTier =
+    archetypeId === 'student'
+      ? Math.random() < 0.65
+        ? 'AFTERMARKET'
+        : 'OEM_PULLED'
+      : archetypeId === 'influencer'
+      ? Math.random() < 0.7
+        ? 'GENUINE_SERVICE'
+        : 'OEM_PULLED'
+      : Math.random() < 0.45
+      ? 'GENUINE_SERVICE'
+      : 'OEM_PULLED';
+  const prefLine =
+    customerPreferredPart === 'AFTERMARKET'
+      ? 'Bütçem biraz dar, A+ yan sanayi de olur.'
+      : customerPreferredPart === 'GENUINE_SERVICE'
+      ? 'Parası mühim değil, orijinal servis parçası takalım!'
+      : 'Temiz orijinal çıkma parça takarsan şahane olur.';
+
   return {
     id: makeId('enc'),
     type: 'EXPRESS_REPAIR',
@@ -3466,13 +4450,69 @@ export function createExpressRepairEncounter(state: ShopState): CustomerEncounte
     rounds: 0,
     outcome: 'ACTIVE',
     expressDefectId: defectId,
+    expressDefectIds: [defectId],
     expressPartCost: partCost,
+    secondaryHiddenDefectId,
+    secondaryDefectCost,
+    secondaryDefectExtraPayout,
+    secondaryApprovalStatus: secondaryHiddenDefectId ? 'UNOPENED' : undefined,
+    customerPreferredPart,
     messages: [
       {
         id: makeId('msg'),
         speaker: 'customer',
-        text: `Usta acil yardım! ${device.brand} ${device.model} cihazımda "${def.name}" sorunu var. ${expressFaultReport?.symptomText ?? ''} Hemen tamir edersen ${formatTRY(payout)} nakit öderim!`,
+        text: `Usta acil yardım! ${device.brand} ${device.model} cihazımda "${def.name}" sorunu var. ${prefLine} Hemen onarır veya emanet fişi kesersen ${formatTRY(payout)} bütçem hazır!`,
         tone: 'neutral',
+      },
+    ],
+  };
+}
+
+export function createTicketPickupEncounter(
+  state: ShopState,
+  ticket: RepairTicket
+): CustomerEncounter {
+  const arch = CUSTOMER_ARCHETYPES[ticket.archetypeId];
+  const isReady = ticket.status === 'READY';
+  const daysLate = Math.max(0, state.day - ticket.dueDay);
+  const openingText = isReady
+    ? `Selam usta! #${ticket.ticketCode} numaralı emanet fişimle geldim. ${ticket.device.brand} ${ticket.device.model} hazır görünüyor, eline sağlık!`
+    : daysLate > 0
+    ? `Usta #${ticket.ticketCode} emanet fişinde dün teslim yazıyordu ama telefon hâlâ bitmemiş! Ya %25 indirimle yarın alayım ya da şimdi hallet.`
+    : `Selam usta, #${ticket.ticketCode} emanet fişimle geldim. Bugün teslim demiştin ama ${ticket.device.brand} ${ticket.device.model} hâlâ tezgâhta bekliyor!`;
+
+  return {
+    id: makeId('tkt_enc'),
+    type: 'TICKET_PICKUP',
+    archetypeId: ticket.archetypeId,
+    customerName: ticket.customerName,
+    customerTitle: `${arch.title} · Emanet Fişi #${ticket.ticketCode}`,
+    portraitPath: ticket.portraitPath,
+    device: ticket.device,
+    repairTicketId: ticket.id,
+    expressDefectId: ticket.defectIds[0],
+    expressDefectIds: ticket.defectIds,
+    expressPartCost: ticket.partCost,
+    customerPrice: ticket.agreedPayout,
+    initialCustomerPrice: ticket.agreedPayout,
+    secretLimit: ticket.agreedPayout,
+    patience: isReady ? 95 : 55,
+    maxPatience: 100,
+    moodScore: isReady ? 86 : 34,
+    mood: isReady ? 'excited' : 'annoyed',
+    usedLeverageDefects: [],
+    teaServed: false,
+    bluffUsed: false,
+    honestPitchUsed: false,
+    legacyDialogueUsed: false,
+    rounds: 0,
+    outcome: 'ACTIVE',
+    messages: [
+      {
+        id: makeId('msg'),
+        speaker: 'customer',
+        text: openingText,
+        tone: isReady ? 'positive' : 'warning',
       },
     ],
   };
@@ -3537,6 +4577,56 @@ export function createBulkAuctionEncounter(state: ShopState): CustomerEncounter 
   };
 }
 
+export function createWeekendFairCollectorEncounter(
+  state: ShopState
+): CustomerEncounter {
+  const base = createSellerEncounter(state);
+  const rareSpecs = PHONE_CATALOG.filter(
+    (p) =>
+      p.releaseDay <= Math.max(state.day, 12) &&
+      (p.tier === 'luxury' || p.tier === 'flagship')
+  );
+  const fallbackSpecs = PHONE_CATALOG.filter((p) => p.tier === 'flagship' || p.tier === 'mid');
+  const pool = rareSpecs.length > 0 ? rareSpecs : fallbackSpecs;
+  const chosenSpec = pick(pool.length > 0 ? pool : PHONE_CATALOG);
+  const collectorDevice = generatePhoneDevice(chosenSpec, 'vip', state.day);
+  // Collector fair devices are well-cared-for (at most 1 minor defect)
+  if (collectorDevice.defects.length > 1) {
+    collectorDevice.defects = collectorDevice.defects.slice(0, 1);
+  }
+  const realValue = calculateMarketValue(
+    collectorDevice,
+    false,
+    state.dailyNews,
+    state.upgrades,
+    state.day
+  );
+  const initialAsk = roundPrice(realValue * (1.06 + Math.random() * 0.14));
+  const secretLimit = roundPrice(
+    Math.min(initialAsk * 0.9, Math.max(2500, realValue * (0.76 + Math.random() * 0.1)))
+  );
+  return {
+    ...base,
+    archetypeId: 'vip',
+    customerTitle: 'Koleksiyoner · 2. El Fuarı',
+    portraitPath: CUSTOMER_ARCHETYPES.vip.portraitPath,
+    device: collectorDevice,
+    customerPrice: initialAsk,
+    initialCustomerPrice: initialAsk,
+    secretLimit,
+    moodScore: Math.max(base.moodScore, 68),
+    mood: 'happy',
+    messages: [
+      {
+        id: makeId('msg'),
+        speaker: 'customer',
+        text: `Hafta Sonu İkinci El Fuarı için koleksiyonumdan nadir bir ${collectorDevice.brand} ${collectorDevice.model} (${collectorDevice.storage}) getirdim. Değerini bilen esnafa ${formatTRY(initialAsk)} isterim.`,
+        tone: 'positive',
+      },
+    ],
+  };
+}
+
 export function generateDailyQueue(state: ShopState): CustomerEncounter[] {
   // Dynamic bustle: start calm at Tier 1 (6/day) and grow livelier as you expand shop, hire staff, and upgrade!
   const staffBustle =
@@ -3547,9 +4637,15 @@ export function generateDailyQueue(state: ShopState): CustomerEncounter[] {
     (state.upgrades.includes('cloud_crm') ? 1 : 0) +
     (state.upgrades.includes('vip_concierge') ? 2 : 0);
   const decorBustle = state.activeDecorations.length >= 3 ? 1 : 0;
+  const isFairDay = isWeekendFairDay(state.day);
+  const fairBustle = isFairDay ? 3 : 0;
   const queueSize = Math.min(
-    26,
-    SHOP_TIERS[state.shopTier].dailyCustomers + staffBustle + upgradeBustle + decorBustle
+    28,
+    SHOP_TIERS[state.shopTier].dailyCustomers +
+      staffBustle +
+      upgradeBustle +
+      decorBustle +
+      fairBustle
   );
   const isDay1Guided = state.day === 1;
   const listedPhones = state.inventory.filter((d) => d.listedForSale && !d.assignedToStaff);
@@ -3574,6 +4670,12 @@ export function generateDailyQueue(state: ShopState): CustomerEncounter[] {
       }
     }
     return [firstSeller, ...shuffleArray(queue)].slice(0, queueSize);
+  }
+
+  // 0. Overnight Repair Ticket Pickups (Emanet Fişi due today or overdue!)
+  const dueTickets = (state.repairTickets ?? []).filter((t) => t.dueDay <= state.day);
+  for (const ticket of dueTickets) {
+    queue.push(createTicketPickupEncounter(state, ticket));
   }
 
   // 1. Optional Warranty Claim (1 max per day from Day 3+)
@@ -3605,9 +4707,15 @@ export function generateDailyQueue(state: ShopState): CustomerEncounter[] {
     queue.push(createBulkAuctionEncounter(state));
   }
 
+  // 3b. Weekend Fair / Secondhand Market Collector Visitors (every 7th day!)
+  if (isFairDay) {
+    queue.push(createWeekendFairCollectorEncounter(state));
+    queue.push(createWeekendFairCollectorEncounter(state));
+  }
+
   // 4. Fill remaining slots with a rich MIX of Buyers, Trade-Ins, and Sellers
   let tradeInCount = 0;
-  const maxTradeIns = state.shopTier >= 3 ? 2 : 1;
+  const maxTradeIns = (state.shopTier >= 3 ? 2 : 1) + (isFairDay ? 1 : 0);
 
   while (queue.length < queueSize) {
     const availableListed = listedPhones.filter((p) => !usedBuyerPhoneIds.has(p.uid));
@@ -3617,7 +4725,13 @@ export function generateDailyQueue(state: ShopState): CustomerEncounter[] {
     if (availableListed.length > 0 && Math.random() < buyerChance) {
       const target = pick(availableListed);
       usedBuyerPhoneIds.add(target.uid);
-      if (state.day >= 2 && tradeInCount < maxTradeIns && target.baseValue >= 9000 && Math.random() < 0.35) {
+      if (
+        state.day >= 2 &&
+        !target.isConsigned &&
+        tradeInCount < maxTradeIns &&
+        target.baseValue >= 9000 &&
+        Math.random() < 0.35
+      ) {
         tradeInCount += 1;
         queue.push(createTradeInEncounter(state, target));
       } else {
@@ -3654,21 +4768,32 @@ export function generateOnlineClassifieds(state: ShopState): OnlineClassifiedLis
       false
     );
     const isBargain = i === 0 || Math.random() < 0.35;
-    const isTrap = i === 3 && Math.random() < 0.55;
+    const isStolenListing = state.day >= 2 && i === 3 && Math.random() < 0.45;
+    const isTrap = !isStolenListing && i === 3 && Math.random() < 0.55;
     const device = generatePhoneDevice(
       spec,
-      isTrap ? 'hustler' : isBargain ? 'student' : 'influencer',
+      isTrap || isStolenListing ? 'hustler' : isBargain ? 'student' : 'influencer',
       state.day,
       0
     );
-    if (isBargain && !isTrap && device.defects.length > 1) {
+    if (isStolenListing) {
+      device.isStolenSuspect = true;
+      device.hasBoxAndCharger = false;
+      device.sellerClaim = 'Kutusu faturası yok ama acil nakit lazım, seri noyla uğraşma hemen al.';
+      device.sellerClaimCategory = 'imei';
+      if (device.defects.length > 1) {
+        device.defects = device.defects.slice(0, 1);
+      }
+    } else if (isBargain && !isTrap && device.defects.length > 1) {
       device.defects = device.defects.slice(0, 1);
     }
     const fairVal = calculateMarketValue(device, false, state.dailyNews, state.upgrades);
     const askingPrice = roundPrice(
       Math.max(
         2000,
-        isBargain
+        isStolenListing
+          ? fairVal * (0.58 + Math.random() * 0.1)
+          : isBargain
           ? fairVal * (0.82 + Math.random() * 0.08)
           : isTrap
           ? fairVal * (1.08 + Math.random() * 0.14)
@@ -3676,9 +4801,17 @@ export function generateOnlineClassifieds(state: ShopState): OnlineClassifiedLis
       )
     );
     const secretFloor = roundPrice(
-      Math.max(1500, Math.min(askingPrice * 0.9, fairVal * (isTrap ? 0.8 : 0.74)))
+      Math.max(
+        1500,
+        Math.min(
+          askingPrice * 0.9,
+          fairVal * (isStolenListing ? 0.5 : isTrap ? 0.8 : 0.74)
+        )
+      )
     );
-    const riskTag: OnlineClassifiedListing['riskTag'] = isBargain
+    const riskTag: OnlineClassifiedListing['riskTag'] = isStolenListing
+      ? 'Şüpheli İlan'
+      : isBargain
       ? 'Kelepir Fırsat'
       : isTrap
       ? 'Şüpheli İlan'
@@ -3689,7 +4822,9 @@ export function generateOnlineClassifieds(state: ShopState): OnlineClassifiedLis
       sellerName: pick(CLASSIFIED_SELLERS),
       district: pick(CLASSIFIED_DISTRICTS),
       title: `${device.brand} ${device.model} (${device.storage})`,
-      sellerNote: isBargain
+      sellerNote: isStolenListing
+        ? 'Acil nakit lazım, kutusu faturası yok ama tertemiz! Seri no / BTK sorgusuyla uğraşma, hemen gel al.'
+        : isBargain
         ? 'Acil nakit ihtiyacından bırakıyorum; yerinde bakıp test edebilirsin!'
         : isTrap
         ? 'Kutusu yok, ufak tefek detayları olabilir ama çalışıyor.'
@@ -4281,7 +5416,8 @@ export function advanceStaffRepairsOnTurn(state: ShopState): {
 
 export function advanceDayTimers(
   state: ShopState,
-  nextNews?: DailyMarketEvent
+  nextNews?: DailyMarketEvent,
+  nextSupplyWave?: MarketSupplyWave | null
 ): {
   shopTier: ShopTier;
   showcaseUpgradeLevel: number;
@@ -4292,9 +5428,20 @@ export function advanceDayTimers(
   pendingWholesaleOrders: PendingWholesaleOrder[];
   accessories: Record<AccessoryId, AccessoryStockItem>;
   inventory: PhoneDevice[];
+  soldHistory: SoldPhoneRecord[];
   onlineListings: OnlineClassifiedListing[];
   arrivedSpecIds: string[];
   notifications: string[];
+  policeSeizedCount: number;
+  contractProtectedCount: number;
+  policeLossAmount: number;
+  policeCashFine: number;
+  wholesaleCreditTabs: WholesaleCreditTab[];
+  specialOrders: SpecialCustomerOrder[];
+  corporateOrders: CorporateFleetOrder[];
+  pendingInstallments: PendingInstallmentReceivable[];
+  installmentCashCollected: number;
+  installmentLogsToday: InstallmentPaymentLog[];
 } {
   let shopTier = state.shopTier;
   let showcaseUpgradeLevel = state.showcaseUpgradeLevel ?? 0;
@@ -4366,20 +5513,117 @@ export function advanceDayTimers(
     } else if (ord.kind === 'PHONE' && ord.specId) {
       const spec = PHONE_CATALOG.find((p) => p.id === ord.specId);
       if (spec) {
-        const phone = generateBrandNewPhone(spec, ord.wholesaleCost, pricingNews);
+        const phone = generateBrandNewPhone(
+          spec,
+          ord.wholesaleCost,
+          pricingNews,
+          upgrades,
+          nextSupplyWave
+        );
         inventory.push(phone);
         arrivedSpecIds.push(spec.id);
-        notifications.push(`Distribütör kargosu geldi: Sıfır ${spec.brand} ${spec.model} stoğa girdi!`);
+        notifications.push(
+          ord.isPreOrder
+            ? `Ön Sipariş teslim edildi: Sıfır ${spec.brand} ${spec.model} kilitli fiyattan (${formatTRY(ord.wholesaleCost)}) stoğa girdi!`
+            : `Distribütör kargosu geldi: Sıfır ${spec.brand} ${spec.model} stoğa girdi!`
+        );
       }
     }
   }
 
-  // Keep any COD classifieds in transit & mark them ARRIVED_COD for inspection!
+  // Police seizure check for unchecked stolen/receiptless phones (both in inventory AND already resold!)
+  const nextDayNum = state.day + 1;
+  let policeSeizedCount = 0;
+  let contractProtectedCount = 0;
+  let policeLossAmount = 0;
+  let policeCashFine = 0;
+  const survivingInventory: PhoneDevice[] = [];
+  for (const phone of inventory) {
+    if (
+      phone.isStolenSuspect &&
+      phone.policeSeizureDay &&
+      nextDayNum >= phone.policeSeizureDay
+    ) {
+      if (phone.contractSigned) {
+        contractProtectedCount += 1;
+        notifications.push(
+          `ALIM-SATIM TUTANAĞI KORUDU: ${phone.brand} ${phone.model} incelemesinde imzalı 2. el sözleşmen sayesinde dükkanın ceza ve el koymadan kurtuldu (+0.08★ itibar)!`
+        );
+        survivingInventory.push({
+          ...phone,
+          isStolenSuspect: false,
+          policeSeizureDay: undefined,
+        });
+        continue;
+      }
+      policeSeizedCount += 1;
+      policeLossAmount += phone.purchasePrice;
+      notifications.push(
+        `POLİS TUTANAĞI: BTK kontrolü veya 2. el sözleşme yapmadan aldığın ${phone.brand} ${phone.model} çalıntı çıktı! Cihaza tutanakla el konuldu (-${formatTRY(phone.purchasePrice)} zarar, -0.25★ itibar).`
+      );
+      continue;
+    }
+    if (
+      phone.isConsigned &&
+      phone.dayAcquired &&
+      nextDayNum - phone.dayAcquired >= 4
+    ) {
+      notifications.push(
+        `Konsinye süresi doldu: ${phone.consignmentOwnerName ?? 'Komşu Esnaf'} emanet ${phone.brand} ${phone.model} cihazını geri teslim aldı.`
+      );
+      continue;
+    }
+    // Update overseas IMEI cellular signal days & handle 15-day New Year IMEI reset
+    if (phone.imeiStatus === 'UNREGISTERED_OVERSEAS') {
+      const isNewYearReset = nextDayNum % 15 === 0;
+      const nextDaysLeft = isNewYearReset
+        ? 15
+        : Math.max(0, (phone.overseasDaysLeft ?? 6) - 1);
+      survivingInventory.push({
+        ...phone,
+        overseasDaysLeft: nextDaysLeft,
+      });
+      continue;
+    }
+    survivingInventory.push(phone);
+  }
+
+  // Announce 15-day New Year IMEI Reset if player holds overseas phones
+  if (nextDayNum % 15 === 0) {
+    const overseasCount = survivingInventory.filter(
+      (p) => p.imeiStatus === 'UNREGISTERED_OVERSEAS'
+    ).length;
+    if (overseasCount > 0) {
+      notifications.push(
+        `YILBAŞI IMEI YENİLENMESİ: Stoğundaki ${overseasCount} yurt dışı cihazın şebeke süresi 15 güne sıfırlandı ve piyasa değeri +%18 yükseldi!`
+      );
+    }
+  }
+
+  const nextSoldHistory: SoldPhoneRecord[] = (state.soldHistory ?? []).map((rec) => {
+    if (
+      rec.wasStolen &&
+      !rec.policeSeizureResolved &&
+      rec.policeSeizureDay &&
+      nextDayNum >= rec.policeSeizureDay
+    ) {
+      policeSeizedCount += 1;
+      policeLossAmount += rec.salePrice;
+      policeCashFine += rec.salePrice;
+      notifications.push(
+        `POLİS TUTANAĞI: ${rec.customerName} müşterisine sattığın ${rec.deviceName} çalıntı çıktı! Polis tutanağıyla bedel iadesi kesildi (-${formatTRY(rec.salePrice)} kasa, -0.25★ itibar).`
+      );
+      return { ...rec, policeSeizureResolved: true };
+    }
+    return rec;
+  });
+
+  // Keep any COD classifieds in transit & mark them ARRIVED_COD for physical + optional BTK IMEI inspection!
   const arrivedCodListings: OnlineClassifiedListing[] = (state.onlineListings ?? [])
     .filter((l) => l.status === 'SHIPPING_IN_TRANSIT')
     .map((l) => {
       notifications.push(
-        `Kapıda Kontrollü Kargo geldi: ${l.title} — Piyasa sekmesinden kutuyu açıp test et!`
+        `Kapıda Kontrollü Kargo geldi: ${l.title} — Piyasa sekmesinden BTK IMEI sorgusu yapıp karar ver!`
       );
       return {
         ...l,
@@ -4387,10 +5631,86 @@ export function advanceDayTimers(
         deliveryDaysLeft: 0,
         device: {
           ...l.device,
-          inspected: { screen: true, battery: true, imei: true, hardware: true },
+          inspected: {
+            screen: true,
+            battery: true,
+            imei: Boolean(l.device.receiptChecked),
+            hardware: true,
+          },
         },
       };
     });
+
+  // Advance wholesaler 3-day credit tabs (Senet / Veresiye Defteri)
+  const nextCreditTabs: WholesaleCreditTab[] = (state.wholesaleCreditTabs ?? []).map(
+    (tab) => {
+      if (nextDayNum > tab.dueDay) {
+        const nextOverdue = (tab.overdueDays ?? 0) + 1;
+        const withFee = roundPrice(tab.amount * 1.06);
+        notifications.push(
+          `SENET GECİKTİ: ${tab.itemLabel} senedi ${nextOverdue} gün gecikti (+%6 vade farkı -> ${formatTRY(withFee)})! Toptancı sekmesinden öde.`
+        );
+        return { ...tab, amount: withFee, overdueDays: nextOverdue };
+      }
+      if (nextDayNum === tab.dueDay) {
+        notifications.push(
+          `SENET VADESİ BUGÜN: ${tab.itemLabel} (${formatTRY(tab.amount)}) — Bugün ödersen toptancı güven indirimi ve limitin artar!`
+        );
+      }
+      return tab;
+    }
+  );
+
+  // Expire overdue special customer orders
+  const survivingSpecialOrders: SpecialCustomerOrder[] = [];
+  for (const ord of state.specialOrders ?? []) {
+    if (nextDayNum > ord.expiresDay) {
+      notifications.push(
+        `Özel sipariş süresi doldu: ${ord.customerName} (${ord.brand} ${ord.model}) başka pasajdan temin etti.`
+      );
+    } else {
+      survivingSpecialOrders.push(ord);
+    }
+  }
+
+  // Expire overdue corporate bulk orders
+  const survivingCorporateOrders: CorporateFleetOrder[] = [];
+  for (const corp of state.corporateOrders ?? []) {
+    if (nextDayNum > corp.expiresDay) {
+      notifications.push(
+        `Kurumsal sipariş süresi doldu: ${corp.companyName} (${corp.deliveredCount}/${corp.requiredCount}) ihalesi iptal oldu.`
+      );
+    } else {
+      survivingCorporateOrders.push(corp);
+    }
+  }
+
+  // Process daily installment receivables (Taksit tahsilatları)
+  let installmentCashCollected = 0;
+  const remainingInstallments: PendingInstallmentReceivable[] = [];
+  const installmentLogsToday: InstallmentPaymentLog[] = [];
+  for (const rec of state.pendingInstallments ?? []) {
+    if (rec.remainingDays <= 0) continue;
+    installmentCashCollected += rec.dailyAmount;
+    const nextRem = rec.remainingDays - 1;
+    installmentLogsToday.push({
+      id: `ilog_${nextDayNum}_${rec.id}`,
+      day: nextDayNum,
+      customerName: rec.customerName,
+      deviceName: rec.deviceName,
+      amount: rec.dailyAmount,
+      remainingDaysAfter: nextRem,
+      completed: nextRem === 0,
+    });
+    if (nextRem > 0) {
+      remainingInstallments.push({ ...rec, remainingDays: nextRem });
+    }
+  }
+  if (installmentCashCollected > 0) {
+    notifications.unshift(
+      `TAKSİT TAHSİLATI: ${installmentLogsToday.length} müşteriden toplam +${formatTRY(installmentCashCollected)} kasana yattı!`
+    );
+  }
 
   return {
     shopTier,
@@ -4401,10 +5721,21 @@ export function advanceDayTimers(
     pendingProjects: remainingProjects,
     pendingWholesaleOrders: remainingOrders,
     accessories,
-    inventory,
+    inventory: survivingInventory,
+    soldHistory: nextSoldHistory,
     onlineListings: arrivedCodListings,
     arrivedSpecIds,
     notifications,
+    policeSeizedCount,
+    contractProtectedCount,
+    policeLossAmount,
+    policeCashFine,
+    wholesaleCreditTabs: nextCreditTabs,
+    specialOrders: survivingSpecialOrders,
+    corporateOrders: survivingCorporateOrders,
+    pendingInstallments: remainingInstallments,
+    installmentCashCollected,
+    installmentLogsToday,
   };
 }
 
@@ -4710,8 +6041,85 @@ export function buildDayHistoryEntry(
   };
 }
 
-function getTodayDateString(): string {
+export function getTodayDateString(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+export function getSeasonRewardMultiplier(seasonNumber = 1): number {
+  return 1 + Math.max(0, seasonNumber - 1) * 0.2;
+}
+
+export function rollDailyCrateReward(state: ShopState): DailyCrateOutcome {
+  const tierScale = 1 + (state.shopTier - 1) * 0.45;
+  const roll = Math.random();
+  if (roll < 0.16) {
+    // Rare spotless surprise phone directly into shop inventory!
+    const pool = PHONE_CATALOG.filter((p) =>
+      state.shopTier >= 3
+        ? p.tier === 'mid' || p.tier === 'flagship'
+        : p.tier === 'entry' || p.tier === 'mid'
+    );
+    const spec = pool[Math.floor(Math.random() * pool.length)] ?? PHONE_CATALOG[0];
+    const phone = generateBrandNewPhone(
+      spec,
+      0,
+      state.dailyNews,
+      state.upgrades,
+      state.marketSupplyWave
+    );
+    phone.isBrandNew = false;
+    phone.cosmeticRefurbished = true;
+    phone.qcTested = true;
+    phone.batteryHealth = 98;
+    phone.reportedBatteryHealth = 98;
+    return {
+      kind: 'RARE_PHONE',
+      titleTr: `NADİR KARGO: ${phone.brand} ${phone.model}!`,
+      titleEn: `RARE PARCEL: ${phone.brand} ${phone.model}!`,
+      subtitleTr: 'Sıfır ayarında, Test ✓ onaylı telefon ücretsiz envanterine eklendi!',
+      subtitleEn: 'Like-new, QC ✓ verified phone added straight to your inventory!',
+      phone,
+    };
+  }
+  if (roll < 0.48) {
+    const partChoices: { id: 'screen' | 'battery' | 'board_kit'; tr: string; en: string; qty: number }[] = [
+      { id: 'screen', tr: 'Orijinal Ekran', en: 'Display Assembly', qty: 2 },
+      { id: 'battery', tr: 'Orijinal Pil', en: 'Battery Cell', qty: 2 },
+      { id: 'board_kit', tr: 'Anakart Kiti', en: 'Logic Board Kit', qty: 1 },
+    ];
+    const picked = partChoices[Math.floor(Math.random() * partChoices.length)];
+    return {
+      kind: 'PARTS',
+      titleTr: `+${picked.qty} ${picked.tr} Paketi`,
+      titleEn: `+${picked.qty} ${picked.en} Pack`,
+      subtitleTr: 'Atölye yedek parça stoğuna eklendi — tamirlerde ücretsiz kullanılır!',
+      subtitleEn: 'Added to your workshop parts stock — saves cash on repairs!',
+      partId: picked.id,
+      partQty: picked.qty,
+    };
+  }
+  if (roll < 0.72) {
+    const cash = Math.round((1500 * tierScale) / 100) * 100;
+    return {
+      kind: 'REP_XP',
+      titleTr: `+0.15★ İtibar & +120 XP`,
+      titleEn: `+0.15★ Rep & +120 XP`,
+      subtitleTr: `Yanında +${formatTRY(cash)} pasaj hediye çekiyle birlikte!`,
+      subtitleEn: `Plus a +${formatTRY(cash)} arcade voucher!`,
+      cash,
+      xp: 120,
+      rep: 0.15,
+    };
+  }
+  const cash = Math.round(((2200 + Math.random() * 2400) * tierScale) / 100) * 100;
+  return {
+    kind: 'CASH',
+    titleTr: `+${formatTRY(cash)} Kasa Zarfı!`,
+    titleEn: `+${formatTRY(cash)} Cash Envelope!`,
+    subtitleTr: 'Toptancı yıl dönümü kasa desteği doğrudan kasana yattı!',
+    subtitleEn: 'Wholesale anniversary cash bonus credited straight to your register!',
+    cash,
+  };
 }
 
 export interface WeekdayInfo {
@@ -4978,6 +6386,8 @@ export function createInitialShopState(): ShopState {
     dailyNews: day1News,
     dailyWholesaleDiscountBrand: pickDailyWholesaleDiscountBrand(1),
     dailyQuests: generateDailyQuests(1, [], 1),
+    weeklyChallenges: generateWeeklyChallenges(1, [], 1, 0),
+    weeklyCycleNumber: 1,
     claimedMilestoneIds: [],
     claimedChapterIds: [],
     discoveredSpecIds: [starterSpec.id],
@@ -5017,6 +6427,21 @@ export function createInitialShopState(): ShopState {
     lastDramaDay: 0,
     loansPaidOffCount: 0,
     debtFreePrestigeBonus: 0,
+    marketSupplyWave: generateMarketSupplyWave(1),
+    neighborhoodGossip: createInitialGossipState(1),
+    neighborConsignmentOffer: null,
+    neighborPartsBorrowedToday: 0,
+    fxRate: BASE_USD_TRY,
+    fxPrevRate: BASE_USD_TRY,
+    fxHistory: [BASE_USD_TRY],
+    wholesaleCreditTabs: [],
+    wholesaleCreditLimit: 15000,
+    wholesaleTrustCount: 0,
+    specialOrders: [],
+    corporateOrders: [],
+    pendingInstallments: [],
+    installmentHistory: [],
+    lastMorningInstallmentCollected: 0,
   };
 
   baseState.dailyQueue = generateDailyQueue(baseState);
@@ -5084,6 +6509,8 @@ export function executePrestigeReset(state: ShopState): ShopState {
     prestigePerks: [...perks],
     lifetimeTotalProfit: (state.lifetimeTotalProfit ?? 0) + state.totalProfitEarned,
     dailyQuests: generateDailyQuests(1, keptUpgrades, state.level, playstyle, nextPrestigeLevel),
+    weeklyChallenges: generateWeeklyChallenges(1, keptUpgrades, state.level, nextPrestigeLevel),
+    weeklyCycleNumber: 1,
     morningNotifications: [
       bi(
         `Prestij ${nextPrestigeLevel}. Dönem Başladı! +${earnedPoints} Prestij Puanı kazandın; duvarına ${getPrestigePlaqueStyle(nextPrestigeLevel).tierName} asıldı!`,
@@ -5948,46 +7375,154 @@ export function applyLegacyDialogueTactic(
   };
 }
 
+export type InstallmentPlanDays = 3 | 6 | 9 | 12;
+
+export interface InstallmentPlanSpec {
+  days: InstallmentPlanDays;
+  payoutDays: number;
+  vadeRate: number;
+  vadePct: number;
+  downRatio: number;
+  downPct: number;
+  moodBoost: number;
+  labelTr: string;
+  labelEn: string;
+  descTr: string;
+  descEn: string;
+}
+
+export const INSTALLMENT_PLAN_OPTIONS: InstallmentPlanSpec[] = [
+  {
+    days: 3,
+    payoutDays: 2,
+    vadeRate: 0.08,
+    vadePct: 8,
+    downRatio: 0.4,
+    downPct: 40,
+    moodBoost: 14,
+    labelTr: '3 Gün Vade',
+    labelEn: '3-Day Plan',
+    descTr: 'Hızlı tahsilat, düşük vade',
+    descEn: 'Fast cash, low surcharge',
+  },
+  {
+    days: 6,
+    payoutDays: 5,
+    vadeRate: 0.15,
+    vadePct: 15,
+    downRatio: 0.3,
+    downPct: 30,
+    moodBoost: 16,
+    labelTr: '6 Gün Vade',
+    labelEn: '6-Day Plan',
+    descTr: 'Dengeli nakit & vade kârı',
+    descEn: 'Balanced cash & term gain',
+  },
+  {
+    days: 9,
+    payoutDays: 8,
+    vadeRate: 0.24,
+    vadePct: 24,
+    downRatio: 0.25,
+    downPct: 25,
+    moodBoost: 18,
+    labelTr: '9 Gün Vade',
+    labelEn: '9-Day Plan',
+    descTr: 'Yüksek vade farkı geliri',
+    descEn: 'High term surcharge profit',
+  },
+  {
+    days: 12,
+    payoutDays: 11,
+    vadeRate: 0.34,
+    vadePct: 34,
+    downRatio: 0.2,
+    downPct: 20,
+    moodBoost: 20,
+    labelTr: '12 Gün Vade',
+    labelEn: '12-Day Plan',
+    descTr: 'Maksimum vade, uzun tahsilat',
+    descEn: 'Max term profit, long payout',
+  },
+];
+
+export function getInstallmentPlanSpec(days?: number): InstallmentPlanSpec {
+  return (
+    INSTALLMENT_PLAN_OPTIONS.find((p) => p.days === days) ??
+    INSTALLMENT_PLAN_OPTIONS[0]
+  );
+}
+
+export function computeInstallmentSplit(
+  finalPrice: number,
+  planDays: number,
+  downRatioOverride?: number
+): {
+  downCash: number;
+  deferredTotal: number;
+  payoutDays: number;
+  dailyAmount: number;
+} {
+  const spec = getInstallmentPlanSpec(planDays);
+  const payoutDays = Math.max(1, (planDays >= 2 ? planDays : spec.days) - 1);
+  const downRatio = downRatioOverride ?? spec.downRatio;
+  const rawDeferred = Math.max(0, finalPrice * (1 - downRatio));
+  const dailyAmount = Math.max(1, Math.round(rawDeferred / payoutDays));
+  const deferredTotal = Math.min(finalPrice, dailyAmount * payoutDays);
+  const downCash = Math.max(0, finalPrice - deferredTotal);
+  return { downCash, deferredTotal, payoutDays, dailyAmount };
+}
+
 export function applyPosInstallmentTactic(
-  encounter: CustomerEncounter
+  encounter: CustomerEncounter,
+  planDays: InstallmentPlanDays = 3
 ): CustomerEncounter {
   if (
-    !encounter.wantsInstallment ||
+    (encounter.type !== 'BUYER' && encounter.type !== 'TRADE_IN') ||
     encounter.posAccepted ||
     encounter.outcome !== 'ACTIVE'
   ) {
     return encounter;
   }
-  const cap = getBuyerOrTradeCap(encounter);
+  const plan = getInstallmentPlanSpec(planDays);
+  const goodwillExtra = encounter.wantsInstallment ? 0.02 : 0;
+  const effectiveMultiplier = 1 + plan.vadeRate + goodwillExtra;
+  const maxAllowed = Math.max(
+    encounter.device.askingPrice,
+    roundPrice(encounter.device.askingPrice * (1 + plan.vadeRate + 0.06))
+  );
   const nextPrice = Math.max(
     encounter.customerPrice,
-    Math.min(cap, roundPrice(encounter.customerPrice * 1.07))
+    Math.min(maxAllowed, roundPrice(encounter.customerPrice * effectiveMultiplier))
   );
   const nextLimit = Math.min(
-    encounter.device.askingPrice,
-    Math.max(nextPrice, roundPrice(encounter.secretLimit * 1.08))
+    maxAllowed,
+    Math.max(nextPrice, roundPrice(encounter.secretLimit * effectiveMultiplier))
   );
-  const nextMoodScore = Math.min(100, encounter.moodScore + 14);
+  const nextMoodScore = Math.min(100, encounter.moodScore + plan.moodBoost);
   return {
     ...encounter,
     posAccepted: true,
+    installmentPlanDays: plan.days,
+    installmentVadeRate: plan.vadeRate,
+    installmentDownRatio: plan.downRatio,
     customerPrice: nextPrice,
     secretLimit: nextLimit,
-    patience: Math.min(100, encounter.patience + 12),
+    patience: Math.min(100, encounter.patience + plan.moodBoost),
     moodScore: nextMoodScore,
     mood: deriveMoodFromScore(nextMoodScore),
-    lastMoodReason: 'POS Taksit Kabul Edildi (+14)',
+    lastMoodReason: `${plan.days} Gün Taksit (+%${plan.vadePct} Vade) (+${plan.moodBoost})`,
     messages: [
       ...encounter.messages,
       {
         id: makeId('msg'),
         speaker: 'player',
-        text: 'Tamam kardeşim, seni yormayalım! POS cihazından kredi kartına taksit geçiyorum.',
+        text: `Seni yormayalım kardeşim! ${plan.days} Gün Taksit (+%${plan.vadePct} vade farkı): %${plan.downPct} peşin, kalanını ${plan.payoutDays} gün boyunca taksitle ödersin.`,
       },
       {
         id: makeId('msg'),
         speaker: 'customer',
-        text: `Süpersin usta! Taksit olunca elim rahatladı, teklifimi ${formatTRY(nextPrice)} seviyesine çıkarıyorum!`,
+        text: `Eyvallah usta! ${plan.days} gün taksit olunca bütçem rahatladı, +%${plan.vadePct} vade farkıyla teklifimi ${formatTRY(nextPrice)} seviyesine çıkarıyorum!`,
         tone: 'positive',
       },
     ],
@@ -6465,9 +8000,14 @@ export function evaluateCrossSellPitch(
 export function inspectPhoneCategory(
   device: PhoneDevice,
   category: InspectionCategory
-): { updatedDevice: PhoneDevice; foundDefects: DefectId[] } {
+): { updatedDevice: PhoneDevice; foundDefects: DefectId[]; stolenJustExposed: boolean } {
+  const stolenJustExposed =
+    category === 'imei' && Boolean(device.isStolenSuspect) && !device.stolenExposed;
   const updatedDevice: PhoneDevice = {
     ...device,
+    receiptChecked: category === 'imei' ? true : device.receiptChecked,
+    stolenExposed:
+      category === 'imei' && device.isStolenSuspect ? true : device.stolenExposed,
     inspected: {
       ...device.inspected,
       [category]: true,
@@ -6476,7 +8016,7 @@ export function inspectPhoneCategory(
   const foundDefects = device.defects.filter(
     (d) => DEFECT_CATALOG[d].category === category
   );
-  return { updatedDevice, foundDefects };
+  return { updatedDevice, foundDefects, stolenJustExposed };
 }
 
 export function applyMasterTechEndOfDay(state: ShopState): {
@@ -6612,6 +8152,10 @@ export function loadShopState(): ShopState | null {
       isBrandNew: p.isBrandNew ?? false,
       bundledAccessories: Array.isArray(p.bundledAccessories) ? p.bundledAccessories : [],
       assignedToStaff: p.assignedToStaff ?? false,
+      overseasDaysLeft:
+        p.imeiStatus === 'UNREGISTERED_OVERSEAS'
+          ? (typeof p.overseasDaysLeft === 'number' ? p.overseasDaysLeft : 6)
+          : undefined,
     }));
 
     const defaultAcc = createInitialAccessories();
@@ -6648,6 +8192,8 @@ export function loadShopState(): ShopState | null {
 
     const migrated: ShopState = {
       day,
+      shopName: parsed.shopName,
+      shopSignColor: parsed.shopSignColor,
       cash: parsed.cash,
       reputation: parsed.reputation ?? 3.0,
       xp,
@@ -6724,11 +8270,75 @@ export function loadShopState(): ShopState | null {
       loginStreak: nextLoginStreak,
       lastLoginDateStr: todayStr,
       dailyStreakClaimed: streakClaimed,
+      dailyCrateOpenedDateStr: parsed.dailyCrateOpenedDateStr,
+      dailyCrateBonusDateStr: parsed.dailyCrateBonusDateStr,
+      seasonNumber:
+        typeof parsed.seasonNumber === 'number' && parsed.seasonNumber >= 1
+          ? parsed.seasonNumber
+          : 1,
+      seasonPoints:
+        typeof parsed.seasonPoints === 'number' && parsed.seasonPoints >= 0
+          ? parsed.seasonPoints
+          : 0,
+      claimedSeasonTiers: Array.isArray(parsed.claimedSeasonTiers)
+        ? parsed.claimedSeasonTiers
+        : [],
       lastSavedAt: parsed.lastSavedAt ?? Date.now(),
       dailyNews: news,
       dailyWholesaleDiscountBrand:
         parsed.dailyWholesaleDiscountBrand ?? pickDailyWholesaleDiscountBrand(day),
       dailyQuests: migratedQuests,
+      weeklyChallenges:
+        Array.isArray(parsed.weeklyChallenges) && parsed.weeklyChallenges.length > 0
+          ? parsed.weeklyChallenges
+          : generateWeeklyChallenges(day, upgrades, level, parsed.prestigeLevel ?? 0),
+      weeklyCycleNumber:
+        typeof parsed.weeklyCycleNumber === 'number' && parsed.weeklyCycleNumber >= 1
+          ? parsed.weeklyCycleNumber
+          : getWeeklyCycleInfo(day).weekNumber,
+      marketSupplyWave: parsed.marketSupplyWave ?? generateMarketSupplyWave(day),
+      neighborhoodGossip: parsed.neighborhoodGossip ?? createInitialGossipState(day),
+      neighborConsignmentOffer: parsed.neighborConsignmentOffer ?? null,
+      neighborPartsBorrowedToday: parsed.neighborPartsBorrowedToday ?? 0,
+      fxRate:
+        typeof parsed.fxRate === 'number' && parsed.fxRate > 15
+          ? parsed.fxRate
+          : BASE_USD_TRY,
+      fxPrevRate:
+        typeof parsed.fxPrevRate === 'number' && parsed.fxPrevRate > 15
+          ? parsed.fxPrevRate
+          : typeof parsed.fxRate === 'number' && parsed.fxRate > 15
+          ? parsed.fxRate
+          : BASE_USD_TRY,
+      fxHistory:
+        Array.isArray(parsed.fxHistory) && parsed.fxHistory.length > 0
+          ? parsed.fxHistory
+          : [BASE_USD_TRY],
+      wholesaleCreditTabs: Array.isArray(parsed.wholesaleCreditTabs)
+        ? parsed.wholesaleCreditTabs
+        : [],
+      wholesaleCreditLimit:
+        typeof parsed.wholesaleCreditLimit === 'number' &&
+        parsed.wholesaleCreditLimit >= 15000
+          ? parsed.wholesaleCreditLimit
+          : 15000,
+      wholesaleTrustCount:
+        typeof parsed.wholesaleTrustCount === 'number' &&
+        parsed.wholesaleTrustCount >= 0
+          ? parsed.wholesaleTrustCount
+          : 0,
+      specialOrders: Array.isArray(parsed.specialOrders) ? parsed.specialOrders : [],
+      corporateOrders: Array.isArray(parsed.corporateOrders) ? parsed.corporateOrders : [],
+      pendingInstallments: Array.isArray(parsed.pendingInstallments)
+        ? parsed.pendingInstallments
+        : [],
+      installmentHistory: Array.isArray(parsed.installmentHistory)
+        ? parsed.installmentHistory
+        : [],
+      lastMorningInstallmentCollected:
+        typeof parsed.lastMorningInstallmentCollected === 'number'
+          ? parsed.lastMorningInstallmentCollected
+          : 0,
       claimedMilestoneIds: Array.isArray(parsed.claimedMilestoneIds)
         ? parsed.claimedMilestoneIds
         : [],

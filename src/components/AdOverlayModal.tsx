@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   CheckCircle2,
+  Loader2,
   PlayCircle,
   ShieldCheck,
   Sparkles,
@@ -20,10 +21,11 @@ export const AdOverlayModal: React.FC<AdOverlayModalProps> = ({ session }) => {
   const [secondsLeft, setSecondsLeft] = useState(session.durationSec);
 
   const isConfirm = session.mode === 'REWARDED_CONFIRM';
+  const isLoading = session.mode === 'LOADING';
   const isRewarded = session.mode === 'REWARDED';
 
   useEffect(() => {
-    if (isConfirm) return;
+    if (isConfirm || isLoading) return;
     setSecondsLeft(session.durationSec);
     const interval = window.setInterval(() => {
       setSecondsLeft((prev) => {
@@ -35,10 +37,31 @@ export const AdOverlayModal: React.FC<AdOverlayModalProps> = ({ session }) => {
       });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [session.id, session.durationSec, isConfirm]);
+  }, [session.id, session.durationSec, isConfirm, isLoading]);
 
   const titleText = lang === 'en' ? session.rewardLabelEn : session.rewardLabelTr;
   const detailText = lang === 'en' ? session.detailEn : session.detailTr;
+
+  // Step 1.5: Brief on-demand native ad loading indicator
+  if (isLoading) {
+    return (
+      <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/80 backdrop-blur-sm p-2">
+        <motion.div
+          initial={{ scale: 0.96, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          className="w-full max-w-[270px] rounded-xl border border-white/12 bg-[#121A26] px-4 py-4 shadow-2xl flex flex-col items-center text-center gap-2"
+        >
+          <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
+          <div className="font-display text-xs font-extrabold text-slate-50">
+            {bi('Reklam hazırlanıyor...', 'Preparing ad...')}
+          </div>
+          <p className="text-[10.5px] text-slate-400 leading-snug">
+            {titleText}
+          </p>
+        </motion.div>
+      </div>
+    );
+  }
 
   // Step 1: Explicit Rewarded Ad Confirmation Screen
   if (isConfirm) {

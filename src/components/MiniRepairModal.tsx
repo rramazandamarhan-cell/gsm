@@ -1,25 +1,37 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Activity,
   Award,
   BatteryCharging,
   Check,
+  CheckCircle2,
   Cpu,
   Droplets,
   Flame,
   Layers,
+  Microscope,
   Plug,
   Smartphone,
   Sparkles,
+  Volume2,
   Wind,
   Wrench,
   X,
   Zap,
 } from 'lucide-react';
+import { PART_QUALITY_SPECS } from '../game/catalog';
 import { formatTRY } from '../game/engine';
 import { getLocalizedDefect, useLanguage } from '../game/i18n';
 import { soundFX } from '../game/sound';
-import { DefectId, LegacyPathId, PhoneDevice, RepairQuality } from '../game/types';
+import {
+  DefectId,
+  LegacyPathId,
+  PartQualityTier,
+  PhoneDevice,
+  RepairQuality,
+  UpgradeId,
+} from '../game/types';
 
 interface MiniRepairModalProps {
   phone: PhoneDevice;
@@ -30,8 +42,14 @@ interface MiniRepairModalProps {
   shopLevel?: number;
   prestigeLevel?: number;
   hasCleanRoomLab?: boolean;
+  upgrades?: UpgradeId[];
+  partQuality?: PartQualityTier;
   isExpressJob?: boolean;
-  onSuccess: (masterCrafted: boolean, quality?: RepairQuality) => void;
+  onSuccess: (
+    masterCrafted: boolean,
+    quality?: RepairQuality,
+    qcPassed?: boolean
+  ) => void;
   onCancel: () => void;
 }
 
@@ -66,6 +84,8 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
   shopLevel = 1,
   prestigeLevel = 0,
   hasCleanRoomLab = false,
+  upgrades = [],
+  partQuality = 'OEM_PULLED',
   isExpressJob = false,
   onSuccess,
   onCancel,
@@ -98,6 +118,13 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
           .join(' + ')})`;
 
   const isExApprentice = legacyPath === 'EX_APPRENTICE';
+  const hasMultimeter = upgrades.includes('pro_diagnostic');
+  const hasUltrasonic = upgrades.includes('ultrasonic_cleaner');
+  const hasMicroscope = upgrades.includes('micro_soldering');
+  const hasLaser = upgrades.includes('laser_backglass');
+  const hasCleanRoom = hasCleanRoomLab || upgrades.includes('clean_room_lab');
+  const partSpec = PART_QUALITY_SPECS[partQuality];
+
   const tierDifficulty =
     phone.tier === 'luxury'
       ? 3
@@ -108,16 +135,23 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
       : 0;
   const difficultyScore =
     Math.max(0, shopLevel - 1) + prestigeLevel * 3 + tierDifficulty;
-  // Tighter green sweet-spot as player levels up or repairs higher-tier phones!
+  // Tighter green sweet-spot as player levels up, eased by real bench equipment!
+  const equipBonusHalf =
+    (hasMultimeter ? 1.8 : 0) +
+    (hasUltrasonic ? 1.4 : 0) +
+    (hasMicroscope ? 2.4 : 0) +
+    (hasCleanRoom ? 1.8 : 0);
   const baseGreenHalf = Math.max(4.5, 11 - difficultyScore * 0.65);
-  const greenHalf =
-    baseGreenHalf + (isExApprentice ? 2.2 : 0) + (hasCleanRoomLab ? 1.8 : 0);
-  const amberHalf = Math.min(34, greenHalf + 11.5);
+  const greenHalf = Math.min(20, baseGreenHalf + (isExApprentice ? 2.2 : 0) + equipBonusHalf);
+  const amberHalf = Math.min(35, greenHalf + 11.5);
   const calMin = Math.max(12, 50 - greenHalf);
   const calMax = Math.min(88, 50 + greenHalf);
   const stdMin = Math.max(6, 50 - amberHalf);
   const stdMax = Math.min(94, 50 + amberHalf);
-  const needleSpeed = Math.min(5.6, 3.15 + difficultyScore * 0.24);
+  const needleSpeed = Math.max(
+    2.4,
+    Math.min(5.6, 3.15 + difficultyScore * 0.24 - (hasMicroscope ? 0.55 : 0))
+  );
   const difficultyLabel =
     difficultyScore >= 8
       ? bi('Usta Seviye', 'Master Diff')
@@ -134,36 +168,40 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
       ? bi('PİL DEĞİŞİMİ & BMS', 'BATTERY REPLACEMENT')
       : bi('OPTİK & KASA ONARIMI', 'OPTICAL & CHASSIS REPAIR');
 
-  const stepLabels: [string, string, string, string] =
+  const stepLabels: [string, string, string, string, string] =
     mode === 'SCREEN'
       ? [
           bi('Camı Isıt', 'Heat Glass'),
           bi('4 Vida Sök', '4 Screws'),
-          bi('Yeni OLED Tak', 'Fit OLED'),
-          bi('Dokunmatik', 'Touch Cal'),
+          bi('Panel Tak', 'Fit Panel'),
+          bi('Kalibre', 'Calibrate'),
+          bi('Son Kontrol', 'Final QC'),
         ]
       : mode === 'LIQUID'
       ? [
           bi('Gücü Kes', 'Cut Power'),
-          bi('IPA Oksit Sil', 'Scrub IPA'),
-          bi('Board Kurut', 'Hot-Air Dry'),
+          bi('IPA Oksit', 'Scrub IPA'),
+          bi('Kurutma', 'Hot-Air'),
           bi('Akım Testi', 'Short Test'),
+          bi('Son Kontrol', 'Final QC'),
         ]
       : mode === 'BATTERY'
       ? [
-          bi('Flex Ayır', 'Unplug Flex'),
-          bi('Bantları Çek', 'Pull Tabs'),
-          bi('OEM Pil Tak', 'Fit Battery'),
-          bi('Voltaj Testi', 'Voltage Cal'),
+          bi('Flex Ayır', 'Unplug'),
+          bi('Bant Çek', 'Pull Tabs'),
+          bi('Pil Tak', 'Fit Cell'),
+          bi('BMS Test', 'BMS Cal'),
+          bi('Son Kontrol', 'Final QC'),
         ]
       : [
           bi('4 Vida Sök', '4 Screws'),
-          bi('Lens Temizle', 'Clean Optics'),
-          bi('Yeni Conta', 'Fit Gasket'),
-          bi('Odak Testi', 'Focus Cal'),
+          bi('Lens Sil', 'Clean'),
+          bi('Yeni Conta', 'Seal'),
+          bi('Odak Test', 'Focus Cal'),
+          bi('Son Kontrol', 'Final QC'),
         ];
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
 
   // Shared interactive states tailored per mode
   const [holdProgress, setHoldProgress] = useState(0);
@@ -178,8 +216,15 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
   // Step 4 calibration needle
   const [needlePos, setNeedlePos] = useState(18);
   const [calibrated, setCalibrated] = useState<'idle' | 'master' | 'standard' | 'rough'>('idle');
+  const [resolvedQuality, setResolvedQuality] = useState<RepairQuality>('STANDARD');
   const rafRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
+
+  // Step 5 Pre-Delivery 5s QC Checks (Ammeter Charge + Touch Grid + Speaker/Mic)
+  const [qcChargeOk, setQcChargeOk] = useState(false);
+  const [qcTouchOk, setQcTouchOk] = useState(false);
+  const [qcAudioOk, setQcAudioOk] = useState(false);
+  const allQcPassed = qcChargeOk && qcTouchOk && qcAudioOk;
 
   // Hold-progress effect (Screen Step 1 heating OR Liquid Step 3 hot-air drying)
   const isHoldStep =
@@ -187,13 +232,13 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
 
   useEffect(() => {
     if (!isHoldStep || !isHolding) return;
-    const inc = isExApprentice ? 12 : 8;
+    const inc = (isExApprentice ? 12 : 8) + (hasLaser ? 3 : 0);
     const interval = window.setInterval(() => {
       soundFX.playHeatTick();
       setHoldProgress((prev) => Math.min(100, prev + inc));
     }, 80);
     return () => window.clearInterval(interval);
-  }, [isHoldStep, isHolding, isExApprentice]);
+  }, [isHoldStep, isHolding, isExApprentice, hasLaser]);
 
   useEffect(() => {
     if (!isHoldStep || holdProgress < 100) return;
@@ -201,7 +246,7 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
     soundFX.playScanOk();
     const timer = window.setTimeout(() => {
       setHoldProgress(0);
-      setStep((s) => (s < 4 ? ((s + 1) as 1 | 2 | 3 | 4) : s));
+      setStep((s) => (s < 4 ? ((s + 1) as 1 | 2 | 3 | 4 | 5) : s));
     }, 260);
     return () => window.clearTimeout(timer);
   }, [isHoldStep, holdProgress]);
@@ -295,6 +340,7 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
       : isStandard
       ? 'STANDARD'
       : 'ROUGH';
+    setResolvedQuality(quality);
     setCalibrated(isMaster ? 'master' : isStandard ? 'standard' : 'rough');
     if (quality === 'ROUGH') {
       soundFX.playScanDefect();
@@ -302,11 +348,33 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
       soundFX.playRepair();
     }
     window.setTimeout(() => {
-      onSuccess(isMaster, quality);
-    }, 820);
+      setStep(5);
+    }, 620);
+  };
+
+  const handleFinishBench = (qcPassed: boolean) => {
+    soundFX.playScanOk();
+    onSuccess(resolvedQuality === 'MASTER', resolvedQuality, qcPassed);
   };
 
   const liveTemp = Math.round(24 + (holdProgress / 100) * 82);
+  const dcVoltage =
+    step === 5 && qcChargeOk
+      ? '5.02V'
+      : step === 4
+      ? '4.20V'
+      : step <= 2 && (mode === 'LIQUID' || mode === 'BATTERY')
+      ? '0.00V'
+      : '3.88V';
+  const dcAmps =
+    step === 5 && qcChargeOk
+      ? '1.85A'
+      : step === 4
+      ? '0.46A'
+      : isHoldStep && isHolding
+      ? '1.12A'
+      : '0.00A';
+  const removedScrewCount = screwsRemoved.filter(Boolean).length;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/84 p-1 sm:p-1.5 select-none">
@@ -314,12 +382,12 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
         initial={{ scale: 0.94, opacity: 0, y: 10 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         transition={{ duration: 0.18 }}
-        className="w-full max-w-xl h-[95dvh] max-h-[450px] flex flex-col overflow-hidden rounded-xl border border-white/12 bg-[#141C27] p-2 shadow-2xl"
+        className="w-full max-w-2xl h-[95dvh] max-h-[470px] flex flex-col overflow-hidden rounded-xl border border-sky-400/30 bg-[#0D1A29] p-2 shadow-2xl"
       >
         {/* Compact Header */}
         <div className="shrink-0 flex items-center justify-between gap-2 mb-1">
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[9.5px] font-bold text-amber-400">
+            <div className="flex items-center gap-1.5 text-[9.5px] font-bold text-amber-400 tabular-nums">
               {mode === 'LIQUID' ? (
                 <Droplets className="w-3 h-3 text-cyan-400 shrink-0" />
               ) : mode === 'BATTERY' ? (
@@ -330,10 +398,13 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
                 <Wrench className="w-3 h-3 shrink-0" />
               )}
               <span>
-                {modeBadge} · {bi(`ADIM ${step}/4`, `STEP ${step}/4`)}
+                {modeBadge} · {bi(`ADIM ${step}/5`, `STEP ${step}/5`)}
+              </span>
+              <span className="text-sky-300">
+                · {lang === 'tr' ? partSpec.shortTr : partSpec.shortEn}
               </span>
               {isExApprentice && (
-                <span className="text-emerald-300">
+                <span className="text-emerald-300 hidden sm:inline">
                   · {bi('Eski Çırak Hızı', 'Apprentice Speed')}
                 </span>
               )}
@@ -346,14 +417,14 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
             type="button"
             onClick={onCancel}
             aria-label={bi('Tamir masasından çık', 'Exit repair bench')}
-            className="flex h-6 w-6 items-center justify-center rounded-md border border-white/10 bg-[#1D2735] text-slate-300 hover:text-slate-50 cursor-pointer shrink-0"
+            className="flex h-6 w-6 items-center justify-center rounded-md border border-white/10 bg-[#182B42] text-slate-300 hover:text-slate-50 cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* 4-Step Mode-Specific Progress Bar */}
-        <div className="shrink-0 grid grid-cols-4 gap-1.5 mb-1.5">
+        {/* 5-Step Mode-Specific Progress Bar */}
+        <div className="shrink-0 grid grid-cols-5 gap-1 mb-1.5">
           {stepLabels.map((lbl, idx) => {
             const id = idx + 1;
             const done = step > id;
@@ -363,20 +434,24 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
                 <div
                   className={`h-1 rounded-full transition-colors ${
                     done
-                      ? 'bg-emerald-500'
+                      ? 'bg-emerald-400'
                       : active
-                      ? mode === 'LIQUID'
+                      ? id === 5
+                        ? 'bg-sky-400'
+                        : mode === 'LIQUID'
                         ? 'bg-cyan-400'
                         : 'bg-amber-400'
                       : 'bg-white/10'
                   }`}
                 />
                 <div
-                  className={`text-[9px] font-medium truncate ${
+                  className={`text-[8.5px] sm:text-[9px] font-medium truncate ${
                     done
                       ? 'text-emerald-300'
                       : active
-                      ? mode === 'LIQUID'
+                      ? id === 5
+                        ? 'text-sky-300 font-bold'
+                        : mode === 'LIQUID'
                         ? 'text-cyan-300 font-bold'
                         : 'text-amber-300 font-bold'
                       : 'text-slate-500'
@@ -389,34 +464,82 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
           })}
         </div>
 
-        {/* Main 12-Col Landscape ESD Bench (Strict Zero Scroll) */}
+        {/* Main 12-Col Landscape BLUE ESD SILICONE MAT BENCH (Strict Zero Scroll) */}
         <div
-          className="flex-1 min-h-0 grid grid-cols-12 gap-2 rounded-lg border border-white/10 bg-[#0E151F] p-1.5 sm:p-2 overflow-hidden"
+          className="flex-1 min-h-0 grid grid-cols-12 gap-2 rounded-lg border-2 border-sky-500/35 bg-gradient-to-br from-[#0D3256] via-[#0B2846] to-[#081F37] p-1.5 sm:p-2 overflow-hidden relative shadow-inner"
           style={{
             backgroundImage:
-              'radial-gradient(rgba(148,163,184,0.11) 1px, transparent 1px)',
-            backgroundSize: '14px 14px',
+              'linear-gradient(rgba(56,189,248,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.06) 1px, transparent 1px)',
+            backgroundSize: '18px 18px',
           }}
         >
-          {/* Left: Mode-Tailored Interactive Smartphone Cutaway */}
-          <div className="col-span-5 flex flex-col items-center justify-center min-h-0 overflow-hidden">
-            <div className="relative w-[144px] h-[176px] lg:w-[176px] lg:h-[214px] flex items-start justify-center">
-              <div className="relative w-[200px] h-[244px] origin-top scale-[0.72] lg:scale-[0.88] rounded-[26px] border-2 border-slate-600 bg-[#151E2C] shadow-[0_14px_30px_rgba(0,0,0,0.65)] overflow-visible shrink-0">
-                {/* Glow border while heating or hot-air drying */}
-                {isHoldStep && (
-                  <div
-                    className="pointer-events-none absolute -inset-1.5 rounded-[30px] border-2 transition-opacity duration-150"
-                    style={{
-                      borderColor: mode === 'LIQUID' ? '#38BDF8' : '#F97316',
-                      boxShadow: isHolding
-                        ? mode === 'LIQUID'
-                          ? '0 0 26px rgba(56,189,248,0.6)'
-                          : '0 0 26px rgba(249,115,22,0.6)'
-                        : '0 0 10px rgba(245,158,11,0.2)',
-                      opacity: Math.max(0.3, holdProgress / 100),
-                    }}
-                  />
-                )}
+          {/* Left: Blue ESD Silicone Mat + Phone + Magnetic Screw Tray + Digital DC Ammeter */}
+          <div className="col-span-5 flex flex-col items-center justify-between min-h-0 overflow-hidden gap-1">
+            {/* Top Silicone Tray Bar: Digital DC Power Supply (Ammeter) & Magnetic Screw Wells */}
+            <div className="w-full shrink-0 grid grid-cols-2 gap-1">
+              <div className="rounded-md border border-sky-300/25 bg-[#07192B]/90 px-1.5 py-1 flex flex-col justify-center tabular-nums">
+                <div className="flex items-center justify-between text-[7.5px] font-bold text-sky-300/80 uppercase tracking-wide">
+                  <span className="inline-flex items-center gap-0.5">
+                    <Activity className="w-2.5 h-2.5 text-emerald-400" />
+                    DC PSU
+                  </span>
+                  <span className="text-amber-300">{liveTemp}°C</span>
+                </div>
+                <div className="font-mono text-[10px] font-extrabold text-emerald-300 leading-tight mt-0.5">
+                  {dcVoltage} · {dcAmps}
+                </div>
+              </div>
+
+              <div className="rounded-md border border-sky-300/25 bg-[#0A223A]/85 px-1.5 py-1 flex flex-col justify-center">
+                <div className="text-[7.5px] font-bold text-sky-200/75 uppercase tracking-wide truncate">
+                  {bi('Mıknatıs Vida', 'Mag Screws')}
+                </div>
+                <div className="grid grid-cols-4 gap-1 mt-0.5">
+                  {[0, 1, 2, 3].map((slotIdx) => {
+                    const hasScrew = screwsRemoved[slotIdx];
+                    return (
+                      <div
+                        key={slotIdx}
+                        title={`S${slotIdx + 1}`}
+                        className={`h-3.5 rounded-sm border flex items-center justify-center transition-all ${
+                          hasScrew
+                            ? 'border-sky-300/60 bg-sky-400/20'
+                            : 'border-sky-400/20 bg-[#071829]'
+                        }`}
+                      >
+                        {hasScrew ? (
+                          <span className="w-2 h-2 rounded-full bg-gradient-to-br from-slate-100 to-slate-400 shadow-sm ring-1 ring-slate-900/50" />
+                        ) : (
+                          <span className="text-[6.5px] font-mono text-sky-400/40">
+                            {slotIdx + 1}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Center: Interactive Smartphone Cutaway on Molded Silicone Slot */}
+            <div className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden w-full">
+              <div className="relative w-[134px] h-[164px] lg:w-[164px] lg:h-[198px] flex items-start justify-center">
+                <div className="relative w-[200px] h-[244px] origin-top scale-[0.67] lg:scale-[0.81] rounded-[26px] border-2 border-slate-500 bg-[#151E2C] shadow-[0_12px_26px_rgba(0,0,0,0.65)] overflow-visible shrink-0">
+                  {/* Glow border while heating or hot-air drying */}
+                  {isHoldStep && (
+                    <div
+                      className="pointer-events-none absolute -inset-1.5 rounded-[30px] border-2 transition-opacity duration-150"
+                      style={{
+                        borderColor: mode === 'LIQUID' ? '#38BDF8' : '#F97316',
+                        boxShadow: isHolding
+                          ? mode === 'LIQUID'
+                            ? '0 0 26px rgba(56,189,248,0.6)'
+                            : '0 0 26px rgba(249,115,22,0.6)'
+                          : '0 0 10px rgba(245,158,11,0.2)',
+                        opacity: Math.max(0.3, holdProgress / 100),
+                      }}
+                    />
+                  )}
 
                 <svg viewBox="0 0 200 244" className="h-full w-full rounded-[24px]" aria-hidden="true">
                   <rect
@@ -737,6 +860,7 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
                       </motion.button>
                     );
                   })}
+                </div>
               </div>
             </div>
           </div>
@@ -1276,22 +1400,165 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
                   )}
                 </motion.div>
               )}
-            </AnimatePresence>
 
-            <div className="mt-2 pt-2 border-t border-white/8 flex items-center justify-between text-[10.5px] text-slate-400 tabular-nums">
-              <span>
-                {bi('Parça Maliyeti', 'Parts Cost')}:{' '}
-                <strong className="text-slate-100">
-                  {cost === 0 ? bi('0 ₺ (Stoktan!)', '0 ₺ (Stock!)') : formatTRY(cost)}
-                </strong>
-              </span>
-              <span className="text-amber-300/90">
-                {bi('Yeşil = Usta İşi · Sarı = Normal', 'Green = Master · Amber = Normal')}
-              </span>
+              {/* === STEP 5: PRE-DELIVERY 5-SECOND FINAL QC TEST === */}
+              {step === 5 && (
+                    <motion.div
+                      key="step-5"
+                      initial={{ opacity: 0, x: 8 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -8 }}
+                      className="space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-extrabold text-sky-300">
+                            {bi('5. Teslim Öncesi Son Kontrol (5 sn)', '5. Pre-Delivery Final QC (5s)')}
+                          </div>
+                          <p className="text-[10.5px] text-slate-300 leading-snug">
+                            {bi(
+                              'Cihazı teslim etmeden 3 hızlı testi onayla; "TEST EDİLDİ" damgasıyla ekstra güven & değer kazan!',
+                              'Tap all 3 quick bench checks to stamp "QC TESTED" for extra trust & value!'
+                            )}
+                          </p>
+                        </div>
+                        {allQcPassed && (
+                          <span className="shrink-0 rounded border border-emerald-400/60 bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-emerald-300">
+                            {bi('TEST EDİLDİ ✓', 'QC PASSED ✓')}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (qcChargeOk) return;
+                            soundFX.playConnectorSnap();
+                            setQcChargeOk(true);
+                          }}
+                          className={`w-full flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                            qcChargeOk
+                              ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                              : 'border-sky-400/30 bg-[#0A2036] text-slate-100 hover:bg-[#113152]'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Plug className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                            <span>{bi('1. Şarj Akımı (Ampermetre)', '1. Charge Current (Ammeter)')}</span>
+                          </span>
+                          <span className="font-mono text-[10px] tabular-nums">
+                            {qcChargeOk ? '5.02V · 1.85A ✓' : bi('Ölç', 'Test')}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (qcTouchOk) return;
+                            soundFX.playClick();
+                            setQcTouchOk(true);
+                          }}
+                          className={`w-full flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                            qcTouchOk
+                              ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                              : 'border-sky-400/30 bg-[#0A2036] text-slate-100 hover:bg-[#113152]'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Smartphone className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                            <span>{bi('2. Dokunmatik Grid Testi', '2. Touch Grid Test')}</span>
+                          </span>
+                          <span className="font-mono text-[10px] tabular-nums">
+                            {qcTouchOk ? bi('%100 Tepki ✓', '100% Grid ✓') : bi('Dokun', 'Tap')}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (qcAudioOk) return;
+                            soundFX.playScanOk();
+                            setQcAudioOk(true);
+                          }}
+                          className={`w-full flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                            qcAudioOk
+                              ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                              : 'border-sky-400/30 bg-[#0A2036] text-slate-100 hover:bg-[#113152]'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <Volume2 className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                            <span>{bi('3. Hoparlör & Mikrofon', '3. Speaker & Mic')}</span>
+                          </span>
+                          <span className="font-mono text-[10px] tabular-nums">
+                            {qcAudioOk ? bi('Ses Net ✓', 'Clear ✓') : bi('Çal', 'Play')}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => handleFinishBench(false)}
+                          className="rounded-lg border border-white/12 bg-[#16283D] px-2.5 py-2 text-[10.5px] font-bold text-slate-300 hover:text-white cursor-pointer whitespace-nowrap"
+                        >
+                          {bi('Testi Atla', 'Skip QC')}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!allQcPassed}
+                          onClick={() => handleFinishBench(true)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-35 cursor-pointer whitespace-nowrap"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {isExpressJob
+                              ? bi('TEST EDİLDİ · Teslim Et (+250 ₺)', 'QC PASSED · Deliver (+250 ₺)')
+                              : bi('TEST EDİLDİ · Vitrine Al (+%2)', 'QC PASSED · Complete (+2%)')}
+                          </span>
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Active Bench Equipment Strip + Cost Footer */}
+                <div className="mt-2 pt-1.5 border-t border-sky-400/20 space-y-1 text-[9.5px] text-slate-300 tabular-nums">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      {bi('Parça', 'Parts')}:{' '}
+                      <strong className="text-slate-100">
+                        {cost === 0 ? bi('0 ₺ (Stoktan)', '0 ₺ (Stock)') : formatTRY(cost)}
+                      </strong>
+                      <span className="text-sky-300/80 ml-1">
+                        ({lang === 'tr' ? partSpec.shortTr : partSpec.shortEn})
+                      </span>
+                    </span>
+                    <span className="text-sky-300/85 font-mono">
+                      {bi(`Vidalar: ${removedScrewCount}/4`, `Screws: ${removedScrewCount}/4`)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[8.5px] text-sky-200/75 overflow-hidden">
+                    <Microscope className="w-3 h-3 text-sky-300 shrink-0" />
+                    <span className="truncate">
+                      {bi('Tezgâh:', 'Bench:')}{' '}
+                      {[
+                        bi('Sıcak Hava', 'Hot-Air'),
+                        hasMultimeter ? bi('Multimetre', 'Multimeter') : null,
+                        hasUltrasonic ? bi('Ultrasonik', 'Ultrasonic') : null,
+                        hasMicroscope ? bi('Mikroskop', 'Microscope') : null,
+                        hasLaser ? bi('Lazer', 'Laser') : null,
+                        hasCleanRoom ? bi('Temiz Oda', 'Clean Room') : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
-          </div>
+          </motion.div>
         </div>
-      </motion.div>
-    </div>
-  );
-};
+      );
+    };

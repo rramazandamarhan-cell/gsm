@@ -49,6 +49,9 @@ jobs:
         env:
           VITE_ADMOB_MODE: 'test'
           VITE_ADMOB_TESTING: 'true'
+          VITE_IAP_REMOVE_ADS_PRODUCT_ID: ${{ vars.VITE_IAP_REMOVE_ADS_PRODUCT_ID || 'remove_ads' }}
+          VITE_IAP_REMOVE_ADS_PRICE_TR: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_TR || '49,99 TL' }}
+          VITE_IAP_REMOVE_ADS_PRICE_EN: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_EN || '$2.99' }}
         run: npm run build
 
       - name: Install Capacitor CLI & Android platform
@@ -60,11 +63,14 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
-          echo "=== Verifying AdMob native plugin linking ==="
+          echo "=== Verifying AdMob & Google Play Billing native plugin linking ==="
           grep -i "admob" android/capacitor.settings.gradle
           grep -i "AdMob" android/app/src/main/assets/capacitor.plugins.json
+          grep -i "native-purchases" android/capacitor.settings.gradle
+          grep -i "NativePurchases" android/app/src/main/assets/capacitor.plugins.json
+          grep -q "com.android.billingclient:billing" node_modules/@capgo/native-purchases/android/build.gradle
 
-      - name: Configure Landscape Fullscreen, Store Icons, AdMob Manifest & Version Stamping
+      - name: Configure Landscape Fullscreen, Store Icons, AdMob & Billing Manifest, and Version Stamping
         env:
           ACTIVE_ADMOB_APP_ID: ${{ env.ADMOB_TEST_APP_ID }}
         run: |
@@ -72,7 +78,7 @@ jobs:
           import glob, os, re
           import xml.etree.ElementTree as ET
 
-          # 1. Patch AndroidManifest.xml for sensorLandscape, INTERNET / ACCESS_NETWORK_STATE / AD_ID permissions,
+          # 1. Patch AndroidManifest.xml for sensorLandscape, INTERNET / ACCESS_NETWORK_STATE / AD_ID / BILLING permissions,
           #    game category & Google AdMob APPLICATION_ID (Test App ID for Debug APK)
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           app_id = os.environ["ACTIVE_ADMOB_APP_ID"]
@@ -82,6 +88,7 @@ jobs:
                   '<uses-permission android:name="android.permission.INTERNET"/>',
                   '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>',
                   '<uses-permission android:name="com.google.android.gms.permission.AD_ID"/>',
+                  '<uses-permission android:name="com.android.vending.BILLING"/>',
               ]
               for perm in extra_perms:
                   perm_name = perm.split('android:name="')[1].split('"')[0]
@@ -100,7 +107,7 @@ jobs:
                   txt = txt.replace('</application>', f'    {admob_meta}\n    </application>', 1)
               open(manifest_path, "w", encoding="utf-8").write(txt)
               ET.parse(manifest_path)
-              print(f"Configured AndroidManifest.xml (INTERNET + ACCESS_NETWORK_STATE + AD_ID + sensorLandscape + APPLICATION_ID={app_id}) OK")
+              print(f"Configured AndroidManifest.xml (INTERNET + ACCESS_NETWORK_STATE + AD_ID + BILLING + sensorLandscape + APPLICATION_ID={app_id}) OK")
 
           # 2. Patch res/values/styles.xml for dark edge-to-edge fullscreen & notch cutout coverage
           styles_path = "android/app/src/main/res/values/styles.xml"
@@ -304,13 +311,16 @@ jobs:
             echo "has_keystore=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Rebuild Web Assets & Sync Production AdMob Manifest for Play Store Release AAB
+      - name: Rebuild Web Assets & Sync Production AdMob & Billing Manifest for Play Store Release AAB
         if: steps.signing_check.outputs.has_keystore == 'true'
         env:
           # Play Store Release AAB MUST ALWAYS build in strict Production mode (never Test IDs)
           VITE_ADMOB_MODE: 'production'
           VITE_ADMOB_TESTING: 'false'
           VITE_ADMOB_ANDROID_BANNER: ${{ secrets.VITE_ADMOB_ANDROID_BANNER || '' }}
+          VITE_IAP_REMOVE_ADS_PRODUCT_ID: ${{ vars.VITE_IAP_REMOVE_ADS_PRODUCT_ID || 'remove_ads' }}
+          VITE_IAP_REMOVE_ADS_PRICE_TR: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_TR || '49,99 TL' }}
+          VITE_IAP_REMOVE_ADS_PRICE_EN: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_EN || '$2.99' }}
           ACTIVE_ADMOB_APP_ID: ${{ env.ADMOB_PROD_APP_ID }}
         run: |
           if [ "${VITE_ADMOB_MODE}" != "production" ] || [ "${VITE_ADMOB_TESTING}" != "false" ]; then
@@ -328,7 +338,7 @@ jobs:
           if [ -z "${VITE_ADMOB_ANDROID_BANNER}" ]; then
             echo "WARNING: VITE_ADMOB_ANDROID_BANNER is not configured; Title Menu native banner will stay safely disabled in production until set."
           fi
-          echo "=== Building Play Store Release AAB in STRICT PRODUCTION mode (APPLICATION_ID=${ACTIVE_ADMOB_APP_ID}) ==="
+          echo "=== Building Play Store Release AAB in STRICT PRODUCTION mode (APPLICATION_ID=${ACTIVE_ADMOB_APP_ID}, IAP_SKU=${VITE_IAP_REMOVE_ADS_PRODUCT_ID}) ==="
           npm run build
           npx cap sync android
           python3 - << 'PYEOF'
@@ -342,6 +352,10 @@ jobs:
               sys.exit(1)
 
           txt = open(manifest_path, encoding="utf-8").read()
+          billing_perm = '<uses-permission android:name="com.android.vending.BILLING"/>'
+          if 'com.android.vending.BILLING' not in txt and '<application' in txt:
+              txt = txt.replace('<application', f'{billing_perm}\n    <application', 1)
+
           admob_meta = f'<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{app_id}"/>'
           pattern = r'<meta-data\s+android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"[^>]*/>'
           if re.search(pattern, txt):
@@ -350,7 +364,7 @@ jobs:
               txt = txt.replace('</application>', f'    {admob_meta}\n    </application>', 1)
           open(manifest_path, "w", encoding="utf-8").write(txt)
 
-          # Hard gate: verify final AndroidManifest.xml has ONLY the live production App ID
+          # Hard gates: verify final AndroidManifest.xml has live production App ID AND Google Play BILLING permission
           final_txt = open(manifest_path, encoding="utf-8").read()
           ET.parse(manifest_path)
           if "3940256099942544" in final_txt:
@@ -359,10 +373,15 @@ jobs:
           if f'android:value="{app_id}"' not in final_txt:
               print("ERROR: Production AdMob APPLICATION_ID missing from AndroidManifest.xml!", file=sys.stderr)
               sys.exit(1)
-          print(f"Verified AndroidManifest.xml STRICT PRODUCTION APPLICATION_ID={app_id}")
+          if 'com.android.vending.BILLING' not in final_txt:
+              print("ERROR: com.android.vending.BILLING permission missing from AndroidManifest.xml!", file=sys.stderr)
+              sys.exit(1)
+          print(f"Verified AndroidManifest.xml STRICT PRODUCTION APPLICATION_ID={app_id} + com.android.vending.BILLING")
           PYEOF
           grep -i "APPLICATION_ID" android/app/src/main/AndroidManifest.xml
+          grep -i "com.android.vending.BILLING" android/app/src/main/AndroidManifest.xml
           grep -i "AdMob" android/app/src/main/assets/capacitor.plugins.json
+          grep -i "NativePurchases" android/app/src/main/assets/capacitor.plugins.json
 
       - name: Build Signed Google Play Release AAB (when Keystore Secrets are configured)
         if: steps.signing_check.outputs.has_keystore == 'true'

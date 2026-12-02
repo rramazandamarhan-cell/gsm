@@ -16,11 +16,21 @@ import { useLanguage } from '../game/i18n';
 import { soundFX } from '../game/sound';
 import { DataRecoveryJob, PhoneDevice } from '../game/types';
 
+export interface SoftwareRecoveryResultMeta {
+  perfectSync?: boolean;
+  dataWiped?: boolean;
+  tipBonus?: number;
+}
+
 interface SoftwareRecoveryModalProps {
   device: PhoneDevice;
   job: DataRecoveryJob;
   softwareCost: number;
-  onComplete: (succeeded: boolean, note?: string) => void;
+  onComplete: (
+    succeeded: boolean,
+    note?: string,
+    meta?: SoftwareRecoveryResultMeta
+  ) => void;
   onCancel?: () => void;
 }
 
@@ -52,12 +62,15 @@ export const SoftwareRecoveryModal: React.FC<SoftwareRecoveryModalProps> = ({
     effectiveChance: number;
     recoveredFiles: number;
     recoveredGb: string;
+    dataWiped: boolean;
+    tipBonus: number;
   } | null>(null);
 
   const committedRollRef = useRef<boolean | null>(null);
   const rafRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
 
+  const jobKind = job.jobKind ?? 'DATA_RECOVERY';
   const baseChance = Math.max(0.32, Math.min(0.92, job.softwareSuccessRate));
   const syncBonus =
     mode === 'DEEP_NAND'
@@ -78,17 +91,36 @@ export const SoftwareRecoveryModal: React.FC<SoftwareRecoveryModalProps> = ({
     syncLocked === 'none' &&
     scannedCount >= 16;
 
-  const scanMessages = useMemo(
-    () => [
+  const scanMessages = useMemo(() => {
+    if (jobKind === 'FRP_UNLOCK') {
+      return [
+        bi('USB-C MTP/ADB köprüsü kuruldu...', 'USB-C MTP/ADB bridge established...'),
+        bi('FRP kilit bölümü okunuyor...', 'Reading FRP lock partition...'),
+        bi('Kullanıcı verisi koruma kilidi açıldı...', 'User-data preservation guard active...'),
+        bi('Desen/PIN şifre anahtarı çözülüyor...', 'Decrypting screen lock token...'),
+        bi('Google FRP doğrulaması temizleniyor...', 'Clearing Google FRP lock flag...'),
+        bi('Sistem veriler korunarak yeniden başlatılıyor...', 'Rebooting with data intact...'),
+      ];
+    }
+    if (jobKind === 'FIRMWARE_FLASH') {
+      return [
+        bi('USB-C Download/DFU modu algılandı...', 'USB-C Download/DFU mode detected...'),
+        bi('Orijinal yazılım (ROM) paketi doğrulanıyor...', 'Verifying signed firmware package...'),
+        bi('Modem / Baseband & Bootloader yazılıyor...', 'Flashing Modem / Baseband & Bootloader...'),
+        bi('Sistem önbelleği ve şebeke tabloları onarılıyor...', 'Repairing system cache & carrier tables...'),
+        bi('Kullanıcı rehberi ve medyası korunuyor...', 'Preserving user contacts & media...'),
+        bi('Yazılım açılış testi yapılıyor...', 'Running clean boot verification...'),
+      ];
+    }
+    return [
       bi('USB-C DFU portu algılandı...', 'USB-C DFU port detected...'),
       bi('Bootloader el sıkışması tamamlandı.', 'Bootloader handshake complete.'),
       bi('NAND bellek haritası okunuyor...', 'Reading NAND partition table...'),
       bi('Bozuk sektörler analiz ediliyor...', 'Analyzing corrupted sectors...'),
       bi('Fotoğraf & SQLite indeksleri ayrıştırılıyor...', 'Parsing photo & SQLite indexes...'),
       bi('Bütünlük doğrulaması yapılıyor...', 'Running checksum verification...'),
-    ],
-    [bi]
-  );
+    ];
+  }, [bi, jobKind]);
 
   // Smooth, readable oscillating frequency needle during DEEP_NAND scanning
   useEffect(() => {
@@ -162,6 +194,12 @@ export const SoftwareRecoveryModal: React.FC<SoftwareRecoveryModalProps> = ({
           : Math.random() < effectiveChance;
       const recoveredFiles = rolled ? 420 + Math.floor(Math.random() * 1400) : 0;
       const recoveredGb = rolled ? (4.2 + Math.random() * 18.5).toFixed(1) : '0.0';
+      const dataWiped =
+        !rolled &&
+        Boolean(job.wipeRisk) &&
+        (syncLocked === 'miss' || Math.random() < 0.45);
+      const tipBonus =
+        rolled && syncLocked === 'perfect' ? job.perfectTipBonus ?? 650 : 0;
       if (rolled) {
         soundFX.playCashRegister();
       } else {
@@ -172,12 +210,14 @@ export const SoftwareRecoveryModal: React.FC<SoftwareRecoveryModalProps> = ({
         effectiveChance,
         recoveredFiles,
         recoveredGb,
+        dataWiped,
+        tipBonus,
       });
       setPhase('RESULT');
     }, 260);
 
     return () => window.clearTimeout(timer);
-  }, [phase, scannedCount, finalOutcome, mode, syncLocked, effectiveChance]);
+  }, [phase, scannedCount, finalOutcome, mode, syncLocked, effectiveChance, job.wipeRisk, job.perfectTipBonus]);
 
   const handleStartScan = () => {
     soundFX.playConnectorSnap();
@@ -550,18 +590,34 @@ export const SoftwareRecoveryModal: React.FC<SoftwareRecoveryModalProps> = ({
                   </div>
                   <div className="font-display text-base font-extrabold text-slate-50">
                     {finalOutcome.succeeded
-                      ? bi('Veriler Başarıyla Kurtarıldı!', 'Data Successfully Recovered!')
-                      : bi('Yazılım Yetmedi — Kurtarma Başarısız', 'Software Failed — NAND Unreadable')}
+                      ? jobKind === 'FRP_UNLOCK'
+                        ? bi('Ekran & FRP Kilidi Veriler Korunarak Açıldı!', 'Screen & FRP Unlocked With Data Intact!')
+                        : jobKind === 'FIRMWARE_FLASH'
+                        ? bi('USB Yazılım & Şebeke Başarıyla Onarıldı!', 'USB Firmware & Network Repaired!')
+                        : bi('Veriler Başarıyla Kurtarıldı!', 'Data Successfully Recovered!')
+                      : finalOutcome.dataWiped
+                      ? bi('KRİZ! Yanlış Senkron — Veriler Silindi!', 'CRISIS! Sync Error — User Data Wiped!')
+                      : bi('Yazılım Yetmedi — İşlem Başarısız', 'Software Failed — Read Error')}
                   </div>
                   <p className="text-[11px] text-slate-300 max-w-md leading-snug">
                     {finalOutcome.succeeded
+                      ? finalOutcome.tipBonus > 0
+                        ? bi(
+                            `${finalOutcome.recoveredFiles} dosya (${finalOutcome.recoveredGb} GB) kusursuz kurtarıldı! Mükemmel USB senkronu sayesinde +${formatTRY(finalOutcome.tipBonus)} müşteri bahşişi kazandın!`,
+                            `${finalOutcome.recoveredFiles} files (${finalOutcome.recoveredGb} GB) saved cleanly! Perfect USB sync earned +${formatTRY(finalOutcome.tipBonus)} bonus tip!`
+                          )
+                        : bi(
+                            `${finalOutcome.recoveredFiles} dosya (${finalOutcome.recoveredGb} GB) sorunsuz aktarıldı. Müşteri ödemeye hazır!`,
+                            `${finalOutcome.recoveredFiles} files (${finalOutcome.recoveredGb} GB) extracted cleanly. Customer is ready to pay!`
+                          )
+                      : finalOutcome.dataWiped
                       ? bi(
-                          `${finalOutcome.recoveredFiles} dosya (${finalOutcome.recoveredGb} GB) sorunsuz aktarıldı. Müşteri ödemeye hazır!`,
-                          `${finalOutcome.recoveredFiles} files (${finalOutcome.recoveredGb} GB) extracted cleanly. Customer is ready to pay!`
+                          'Frekans hatası yüzünden kullanıcı bölümü sıfırlandı! Müşteri büyük kriz çıkaracak ve ciddi itibar kaybı yaşanacak.',
+                          'Frequency error wiped the user data partition! Expect a major customer crisis and reputation hit.'
                         )
                       : bi(
-                          'Kritik NAND bellek blokları fiziksel hasarlı çıktı. Yazılım lisansı harcandı ama veriler alınamadı.',
-                          'Critical NAND memory sectors are physically damaged. Tool license spent, data could not be recovered.'
+                          'Kritik NAND bellek blokları fiziksel hasarlı çıktı. Yazılım lisansı harcandı ama işlem tamamlanamadı.',
+                          'Critical NAND memory sectors are physically damaged. Tool license spent, recovery failed.'
                         )}
                   </p>
                   <div className="flex items-center gap-3 text-[10.5px] font-mono tabular-nums text-slate-300">
@@ -571,7 +627,7 @@ export const SoftwareRecoveryModal: React.FC<SoftwareRecoveryModalProps> = ({
                     <span aria-hidden="true">·</span>
                     <span className={finalOutcome.succeeded ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
                       {finalOutcome.succeeded
-                        ? `+${formatTRY(job.softwarePayout)}`
+                        ? `+${formatTRY(job.softwarePayout + finalOutcome.tipBonus)}`
                         : `-${formatTRY(softwareCost)}`}
                     </span>
                   </div>
@@ -581,7 +637,11 @@ export const SoftwareRecoveryModal: React.FC<SoftwareRecoveryModalProps> = ({
                   type="button"
                   onClick={() => {
                     soundFX.playClick();
-                    onComplete(finalOutcome.succeeded);
+                    onComplete(finalOutcome.succeeded, undefined, {
+                      perfectSync: syncLocked === 'perfect',
+                      dataWiped: finalOutcome.dataWiped,
+                      tipBonus: finalOutcome.tipBonus,
+                    });
                   }}
                   className={`w-full rounded-xl py-2.5 text-xs font-extrabold cursor-pointer ${
                     finalOutcome.succeeded
@@ -590,7 +650,10 @@ export const SoftwareRecoveryModal: React.FC<SoftwareRecoveryModalProps> = ({
                   }`}
                 >
                   {finalOutcome.succeeded
-                    ? bi(`Verileri Teslim Et (+${formatTRY(job.softwarePayout)})`, `Deliver Files (+${formatTRY(job.softwarePayout)})`)
+                    ? bi(
+                        `Teslim Et (+${formatTRY(job.softwarePayout + finalOutcome.tipBonus)})`,
+                        `Deliver (+${formatTRY(job.softwarePayout + finalOutcome.tipBonus)})`
+                      )
                     : bi('Sonucu Müşteriye Bildir', 'Inform Customer')}
                 </button>
               </div>

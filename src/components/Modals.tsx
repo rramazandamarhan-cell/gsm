@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Award,
+  Ban,
   BarChart3,
   CheckCircle2,
   Coffee,
@@ -41,11 +42,15 @@ import {
   getShopRank,
 } from '../game/engine';
 import { useLanguage } from '../game/i18n';
-import { DayFinancials, ShopState } from '../game/types';
+import { STORE_RELEASE_META } from '../game/storeBridge';
+import { DayFinancials, ShopSignColor, ShopState } from '../game/types';
 import { BrandLogo } from './BrandLogo';
 import { DayAnalyticsChart } from './DayAnalyticsChart';
 
 interface PauseModalProps {
+  shopName?: string;
+  shopSignColor?: ShopSignColor;
+  onRenameShop?: (name: string, color: ShopSignColor) => void;
   onResume: () => void;
   onRestart: () => void;
   onTitle: () => void;
@@ -54,11 +59,24 @@ interface PauseModalProps {
   onOpenNewspaper?: () => void;
   onOpenLegacy?: () => void;
   onReplayTour?: () => void;
+  onOpenWhatsNew?: () => void;
+  adsRemoved?: boolean;
+  onOpenRemoveAds?: () => void;
   muted?: boolean;
   onToggleMute?: () => void;
 }
 
+const PAUSE_SIGN_COLORS: { id: ShopSignColor; hex: string }[] = [
+  { id: 'amber', hex: '#F59E0B' },
+  { id: 'sky', hex: '#38BDF8' },
+  { id: 'emerald', hex: '#34D399' },
+  { id: 'rose', hex: '#FB7185' },
+];
+
 export const PauseModal: React.FC<PauseModalProps> = ({
+  shopName,
+  shopSignColor = 'amber',
+  onRenameShop,
   onResume,
   onRestart,
   onTitle,
@@ -67,10 +85,18 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onOpenNewspaper,
   onOpenLegacy,
   onReplayTour,
+  onOpenWhatsNew,
+  adsRemoved = false,
+  onOpenRemoveAds,
   muted = false,
   onToggleMute,
 }) => {
   const { lang, setLang, bi } = useLanguage();
+  const [nameDraft, setNameDraft] = useState(
+    shopName?.trim() || (lang === 'en' ? 'Arcade Mobile' : 'Pasaj GSM')
+  );
+  const [colorDraft, setColorDraft] = useState<ShopSignColor>(shopSignColor);
+  const [savedNotice, setSavedNotice] = useState(false);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-2">
       <div className="w-full max-w-[340px] sm:max-w-[380px] max-h-[90dvh] overflow-y-auto pasaj-scroll rounded-xl border border-white/10 bg-[#171F2A] p-2.5 sm:p-3 shadow-2xl flex flex-col gap-1.5">
@@ -117,6 +143,65 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           <Play className="w-3.5 h-3.5 fill-slate-950" />
           <span>{bi('Devam Et', 'Resume')}</span>
         </button>
+
+        {onRenameShop && (
+          <div className="rounded-lg border border-white/10 bg-[#101722] p-2 space-y-1.5">
+            <div className="flex items-center justify-between text-[9.5px] font-bold text-slate-300">
+              <span>{bi('Dükkân Tabelası', 'Shop Signboard')}</span>
+              {savedNotice && (
+                <span className="text-emerald-400 font-extrabold">
+                  {bi('Kaydedildi ✓', 'Saved ✓')}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                maxLength={22}
+                value={nameDraft}
+                onChange={(e) => {
+                  setNameDraft(e.target.value);
+                  setSavedNotice(false);
+                }}
+                placeholder={bi('Dükkân adı...', 'Shop name...')}
+                className="flex-1 min-w-0 rounded-md border border-white/15 bg-[#0A0F16] px-2 py-1 text-[10.5px] font-bold text-slate-100 focus:border-amber-400 focus:outline-none"
+              />
+              <div className="flex items-center gap-1 shrink-0">
+                {PAUSE_SIGN_COLORS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-label={c.id}
+                    onClick={() => {
+                      setColorDraft(c.id);
+                      setSavedNotice(false);
+                    }}
+                    className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
+                      colorDraft === c.id
+                        ? 'border-white scale-110'
+                        : 'border-white/20 opacity-65 hover:opacity-100'
+                    }`}
+                    style={{ backgroundColor: c.hex }}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const cleaned =
+                    nameDraft.trim().slice(0, 22) ||
+                    (lang === 'en' ? 'Arcade Mobile' : 'Pasaj GSM');
+                  setNameDraft(cleaned);
+                  onRenameShop(cleaned, colorDraft);
+                  setSavedNotice(true);
+                }}
+                className="rounded-md bg-amber-500/20 border border-amber-400/50 px-2 py-1 text-[9.5px] font-extrabold text-amber-200 hover:bg-amber-500/30 cursor-pointer shrink-0"
+              >
+                {bi('Kaydet', 'Save')}
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-1.5">
           {onOpenLegacy && (
@@ -193,6 +278,45 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             </button>
           )}
 
+          {onOpenRemoveAds && (
+            <button
+              type="button"
+              onClick={onOpenRemoveAds}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[10px] font-extrabold transition-colors whitespace-nowrap cursor-pointer truncate col-span-2 ${
+                adsRemoved
+                  ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/22'
+                  : 'border-amber-400/55 bg-amber-500/18 text-amber-200 hover:bg-amber-500/26'
+              }`}
+            >
+              {adsRemoved ? (
+                <Crown className="w-3 h-3 text-emerald-300 shrink-0" />
+              ) : (
+                <Ban className="w-3 h-3 text-amber-300 shrink-0" />
+              )}
+              <span className="truncate">
+                {adsRemoved
+                  ? bi('Reklamsız Oyna Aktif ✓', 'Remove Ads Active ✓')
+                  : bi('Reklamsız Oyna · Tüm Reklamları Kaldır', 'Remove Ads · Play Ad-Free')}
+              </span>
+            </button>
+          )}
+
+          {onOpenWhatsNew && (
+            <button
+              type="button"
+              onClick={onOpenWhatsNew}
+              className="inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2 py-1.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/20 transition-colors whitespace-nowrap cursor-pointer truncate col-span-2"
+            >
+              <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
+              <span className="truncate tabular-nums">
+                {bi(
+                  `Neler Yeni? · v${STORE_RELEASE_META.versionName}`,
+                  `What's New? · v${STORE_RELEASE_META.versionName}`
+                )}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onRestart}
@@ -218,6 +342,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 interface DaySummaryModalProps {
   stats: DayFinancials;
   shop: ShopState;
+  adsRemoved?: boolean;
+  onOpenRemoveAds?: () => void;
   onClaimAdBonus?: (bonusCash: number) => void;
   onNextDay: () => void;
 }
@@ -225,6 +351,8 @@ interface DaySummaryModalProps {
 export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
   stats,
   shop,
+  adsRemoved = false,
+  onOpenRemoveAds,
   onClaimAdBonus,
   onNextDay,
 }) => {
@@ -279,6 +407,16 @@ export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
             <h2 className="font-display text-xs sm:text-sm font-extrabold text-slate-50 leading-tight">
               {bi(`Gün ${stats.day} Kapanış Özeti`, `Day ${stats.day} Closing Summary`)}
             </h2>
+            {!adsRemoved && onOpenRemoveAds && (
+              <button
+                type="button"
+                onClick={onOpenRemoveAds}
+                className="inline-flex items-center gap-1 rounded-md border border-amber-400/45 bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-extrabold text-amber-200 hover:bg-amber-500/25 cursor-pointer whitespace-nowrap"
+              >
+                <Ban className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                <span>{bi('Reklamsız', 'No Ads')}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5 text-right tabular-nums shrink-0">
@@ -385,6 +523,16 @@ export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
                     </span>
                   </div>
                 )}
+                {(shop.lastMorningInstallmentCollected ?? 0) > 0 && (
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-slate-400 truncate">
+                      {bi('Taksit Tahsilatı', 'Installment Payouts')}
+                    </span>
+                    <span className="font-mono font-semibold text-emerald-300 shrink-0">
+                      +{formatTRY(shop.lastMorningInstallmentCollected ?? 0)}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-slate-400 truncate">
                     {bi('Günlük Kira', 'Daily Rent')}
@@ -484,6 +632,22 @@ export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
                     {formatTRY(shop.cash)}
                   </span>
                 </div>
+                {(shop.pendingInstallments?.length ?? 0) > 0 && (() => {
+                  const totalRec = (shop.pendingInstallments ?? []).reduce(
+                    (s, r) => s + r.dailyAmount * r.remainingDays,
+                    0
+                  );
+                  return (
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-400">
+                        {bi('Taksit Alacağı', 'Installment Due')} ({shop.pendingInstallments?.length})
+                      </span>
+                      <span className="font-mono font-bold text-sky-300">
+                        +{formatTRY(totalRec)}
+                      </span>
+                    </div>
+                  );
+                })()}
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400">{bi('Dükkan İtibarı', 'Reputation')}</span>
                   <span className="font-mono font-bold text-amber-400">
@@ -519,7 +683,63 @@ export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
               </div>
             </div>
 
-            <div className="hidden lg:block my-1.5">
+            {/* Today's Customer Reviews & Star Feed (1★–5★) */}
+            {(() => {
+              const todayReviews = shop.reviews.filter((r) => r.day === stats.day);
+              const feedReviews = (todayReviews.length > 0 ? todayReviews : shop.reviews).slice(0, 2);
+              return (
+                <div className="my-1.5 pt-1.5 border-t border-white/8">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-[9.5px] font-bold text-amber-300">
+                      {bi('Müşteri Yorumları & Yıldız Akışı', 'Customer Reviews & Stars')}
+                    </span>
+                    <span className="font-mono text-[9px] text-slate-400 tabular-nums">
+                      {todayReviews.length > 0
+                        ? bi(`Bugün ${todayReviews.length} yorum`, `${todayReviews.length} today`)
+                        : bi('Son Yorumlar', 'Recent')}
+                    </span>
+                  </div>
+                  {feedReviews.length > 0 ? (
+                    <div className="space-y-1">
+                      {feedReviews.map((rev) => (
+                        <div
+                          key={rev.id}
+                          className="rounded-md border border-white/6 bg-[#0D121A] px-1.5 py-1 text-[9px] leading-snug"
+                        >
+                          <div className="flex items-center justify-between gap-1 mb-0.5">
+                            <span className="font-bold text-slate-200 truncate">
+                              {rev.customerName}
+                            </span>
+                            <span
+                              className={`font-mono text-[9px] font-extrabold shrink-0 ${
+                                rev.rating >= 4
+                                  ? 'text-amber-400'
+                                  : rev.rating === 3
+                                  ? 'text-sky-300'
+                                  : 'text-rose-400'
+                              }`}
+                            >
+                              {'★'.repeat(Math.max(1, Math.min(5, Math.round(rev.rating))))}
+                              {'☆'.repeat(Math.max(0, 5 - Math.max(1, Math.min(5, Math.round(rev.rating)))))}
+                            </span>
+                          </div>
+                          <p className="text-slate-400 line-clamp-2 italic">“{rev.comment}”</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-md border border-white/6 bg-[#0D121A] px-2 py-1.5 text-[9px] text-slate-400 italic">
+                      {bi(
+                        'Bugün henüz yorum bırakılmadı — memnun müşteriler pasajda adını yayar!',
+                        'No reviews left today — happy customers spread your reputation!'
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            <div className="hidden lg:block my-1">
               <DayAnalyticsChart history={chartHistory} todayStats={stats} />
             </div>
 

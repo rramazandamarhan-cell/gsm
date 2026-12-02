@@ -13,7 +13,7 @@ Bilgisayarınızda projeyi dışa aktardıktan sonra tek seferlik şu komutları
 
 ```bash
 npm install
-npm install @capacitor/core @capacitor/android @capacitor/ios @capacitor/haptics @capacitor/status-bar @capacitor/splash-screen @capacitor/screen-orientation @capacitor-community/admob
+npm install @capacitor/core @capacitor/android @capacitor/ios @capacitor/haptics @capacitor/status-bar @capacitor/splash-screen @capacitor/screen-orientation @capacitor-community/admob @capgo/native-purchases@7.19.3
 npm install -D @capacitor/cli
 npm run build
 npx cap add android
@@ -22,12 +22,16 @@ npm run cap:sync
 ```
 
 ### Android Studio (.aab Derleme)
-1. `android/app/src/main/AndroidManifest.xml` içine Google AdMob **Android App ID** meta-data satırını ekleyin:
+1. `android/app/src/main/AndroidManifest.xml` içine Google Play Faturalandırma iznini (`com.android.vending.BILLING`) ve Google AdMob **Android App ID** meta-data satırını ekleyin:
+   ```xml
+   <uses-permission android:name="com.android.vending.BILLING"/>
+   ```
    ```xml
    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-9402241323787415~3281325258"/>
    ```
 2. `android/app/src/main/AndroidManifest.xml` içinde `MainActivity` için `android:screenOrientation="sensorLandscape"` ayarlayın.
-3. `npm run cap:android` ile Android Studio'yu açıp **Build → Generate Signed App Bundle (.aab)** ile Google Play Console'a yükleyin.
+3. Google Play Console → *Para kazanma → Uygulama içi ürünler* altında `remove_ads` kimliğiyle (`VITE_IAP_REMOVE_ADS_PRODUCT_ID=remove_ads`) tek seferlik ürünü oluşturun.
+4. `npm run cap:android` ile Android Studio'yu açıp **Build → Generate Signed App Bundle (.aab)** ile Google Play Console'a yükleyin (veya GitHub Actions `Build Android APK & Play Store AAB` iş akışını çalıştırın).
 
 ### Xcode / Apple App Store (.ipa Derleme)
 1. `ios/App/App/Info.plist` içine:

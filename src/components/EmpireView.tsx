@@ -75,6 +75,7 @@ interface EmpireViewProps {
   shop: ShopState;
   onInspectClassifiedOnsite: (listingId: string) => void;
   onOrderClassifiedCod: (listingId: string) => void;
+  onCheckClassifiedBtk?: (listingId: string) => void;
   onHaggleClassified: (listingId: string, offerPrice: number) => void;
   onBuyClassified: (listingId: string) => void;
   onRejectClassified: (listingId: string) => void;
@@ -114,6 +115,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
   shop,
   onInspectClassifiedOnsite,
   onOrderClassifiedCod,
+  onCheckClassifiedBtk,
   onHaggleClassified,
   onBuyClassified,
   onRejectClassified,
@@ -383,21 +385,49 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
           <div className="flex-1 min-w-0 flex flex-col justify-between h-full gap-1">
             {status === 'INSPECTED_ONSITE' || status === 'ARRIVED_COD' ? (
               <div className="space-y-1 text-[10px]">
-                <div className="font-bold text-slate-200">
-                  {defects.length === 0
-                    ? bi('✓ Ekspertiz Temiz: Hiç kusur yok!', '✓ Inspection Clean: Zero defects!')
-                    : bi(
-                        `⚠ ${defects.length} Gizli Kusur Yakalandı:`,
-                        `⚠ ${defects.length} Hidden Defect(s) Found:`
-                      )}
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-bold text-slate-200 truncate">
+                    {defects.length === 0
+                      ? bi('✓ Fiziksel Temiz', '✓ Physically Clean')
+                      : bi(
+                          `⚠ ${defects.length} Kusur`,
+                          `⚠ ${defects.length} Fault(s)`
+                        )}
+                  </span>
+                  {item.device.receiptChecked ? (
+                    item.device.stolenExposed ? (
+                      <span className="font-mono text-[9px] font-extrabold text-rose-300 shrink-0">
+                        🚨 {bi('BTK ÇALINTI!', 'BTK STOLEN!')}
+                      </span>
+                    ) : (
+                      <span className="font-mono text-[9px] font-bold text-emerald-300 shrink-0">
+                        ✓ {bi('BTK Temiz', 'BTK Clean')}
+                      </span>
+                    )
+                  ) : (
+                    onCheckClassifiedBtk && (
+                      <button
+                        type="button"
+                        onClick={() => onCheckClassifiedBtk(item.id)}
+                        className="rounded border border-sky-400/50 bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-extrabold text-sky-200 hover:bg-sky-500/25 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        🔍 {bi('BTK IMEI Sorgula', 'Check BTK IMEI')}
+                      </button>
+                    )
+                  )}
                 </div>
+                {item.device.stolenExposed && (
+                  <div className="rounded border border-rose-500/50 bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold text-rose-200 leading-tight">
+                    🚨 {bi('Çalıntı/Faturasız ihbarlı! Alırsan polis el koyar; ihbar et +İtibar kazan.', 'Stolen IMEI alert! Police will seize if bought; report for +Rep.')}
+                  </div>
+                )}
                 {defects.length > 0 && (
-                  <div className="text-[10px] text-rose-300 truncate">
+                  <div className="text-[9.5px] text-rose-300 truncate">
                     {defects.map((d) => DEFECT_CATALOG[d].shortLabel).join(' · ')}
                   </div>
                 )}
                 {item.lastSellerReply && (
-                  <div className="text-[10px] italic text-amber-200/90 line-clamp-2">
+                  <div className="text-[9.5px] italic text-amber-200/90 line-clamp-1">
                     "{item.lastSellerReply}"
                   </div>
                 )}
@@ -532,9 +562,13 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
               <button
                 type="button"
                 onClick={() => onRejectClassified(item.id)}
-                className="rounded-md bg-rose-500/20 px-2 py-1.5 text-[10px] font-bold text-rose-300 hover:bg-rose-500/30 cursor-pointer"
+                className={`rounded-md px-2 py-1.5 text-[10px] cursor-pointer whitespace-nowrap ${
+                  item.device.stolenExposed
+                    ? 'bg-emerald-500 font-extrabold text-slate-950 hover:bg-emerald-400'
+                    : 'bg-rose-500/20 font-bold text-rose-300 hover:bg-rose-500/30'
+                }`}
               >
-                ✕
+                {item.device.stolenExposed ? bi('🛡️ İhbar Et', '🛡️ Report') : '✕'}
               </button>
             </div>
           )}
