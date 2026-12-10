@@ -163,12 +163,20 @@
           </thead>
           <tbody>
             <tr>
-              <td>Doğrudan Kimlik / İletişim Verisi</td>
-              <td class="ok">Toplanmaz (Ad, soyad, e-posta, telefon, konum veya hesap kaydı istenmez)</td>
+              <td>Zorunlu Hesap / Kimlik Bilgisi</td>
+              <td class="ok">Zorunlu değildir (Mobil uygulamada ad, soyad, e-posta, telefon veya hesap kaydı istenmez)</td>
             </tr>
             <tr>
-              <td>Yerel Oyun Kaydı (<code>localStorage</code>)</td>
-              <td>Yalnızca cihazınızda saklanır; geliştirici sunucularına aktarılmaz</td>
+              <td>Yerel Oyun Kaydı &amp; Cihaz Yedeği</td>
+              <td>Cihaz içi <code>localStorage</code> ve Android Otomatik Yedekleme (Google Drive Auto Backup) ile saklanır</td>
+            </tr>
+            <tr>
+              <td>İsteğe Bağlı Web Bulut Kayıt</td>
+              <td>Yalnızca Web/PWA sürümünde kullanıcının kendi isteğiyle Google (Firebase Auth + Firestore) bağlaması hâlinde anonim UID anahtarıyla oyun kaydı saklanır; tek dokunuşla silinebilir</td>
+            </tr>
+            <tr>
+              <td>Uygulama İçi Satın Almalar (IAP)</td>
+              <td>Ödeme işlemleri doğrudan Google Play Billing / Apple StoreKit tarafından yürütülür; kredi kartı veya fatura verileriniz geliştirici tarafından görülmez ve saklanmaz</td>
             </tr>
             <tr>
               <td>Reklam Kimliği (Android AAID / iOS IDFA)</td>
@@ -178,7 +186,7 @@
             </tr>
             <tr>
               <td>Üçüncü Taraf Reklam Sağlayıcısı</td>
-              <td>Google LLC — Google AdMob (Ödüllü Video &amp; Düşük Frekanslı Gün Sonu Geçiş Reklamı)</td>
+              <td>Google LLC — Google AdMob (Ödüllü Video, Düşük Frekanslı Gün Sonu Geçiş Reklamı ve İsteğe Bağlı Banner)</td>
             </tr>
             <tr>
               <td>Hassas Cihaz İzinleri</td>
@@ -186,7 +194,7 @@
             </tr>
             <tr>
               <td>Veri Silme &amp; Dışa Aktarma</td>
-              <td>Uygulama içi <em>Ayarlar → Gizlilik &amp; Veri</em> sekmesinden anında tek tuşla</td>
+              <td>Uygulama içi <em>Ayarlar → Gizlilik &amp; Veri</em> ve (web bulut bağlıysa) <em>Bulut Kayıt → Bulut Kaydını Sil</em> seçeneklerinden anında tek tuşla</td>
             </tr>
           </tbody>
         </table>
@@ -196,23 +204,47 @@
         <h2>2. 6698 Sayılı KVKK Kapsamında Aydınlatma</h2>
         <p>
           İşbu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu ("<strong>KVKK</strong>") uyarınca
-          <strong>GSM Simulator</strong> uygulaması kullanıcılarını, uygulama kapsamında cihazda tutulan veriler ve
-          üçüncü taraf reklam hizmetlerinin veri işleme süreçleri hakkında şeffaf biçimde bilgilendirmek amacıyla hazırlanmıştır.
+          <strong>GSM Simulator</strong> uygulaması kullanıcılarını; cihazda tutulan oyun kayıtları, isteğe bağlı
+          yedekleme, uygulama içi satın alma doğrulamaları ve üçüncü taraf reklam hizmetlerinin veri işleme süreçleri
+          hakkında şeffaf biçimde bilgilendirmek amacıyla hazırlanmıştır.
         </p>
 
-        <h2>3. Yerel Veri Saklama Politikası (<code>localStorage</code>)</h2>
+        <h2>3. Yerel Kayıt, Android Otomatik Yedekleme ve İsteğe Bağlı Web Bulut Kayıt</h2>
         <p>
           GSM Simulator çevrimdışı çalışabilen tek oyunculu bir esnaf ve telefon tamir simülasyonudur. Oyun
           ilerlemeniz (oyun günü, sanal kasa bakiyesi, stoktaki kurgusal cihazlar, tamir ve garanti kayıtları,
-          dükkan yükseltmeleri, ses/titreşim tercihleri, reklam çarpanı durumu ve kendi yazdığınız geri bildirim notları)
-          münhasıran kendi cihazınızdaki yerel tarayıcı/uygulama depolama alanında (<code>localStorage</code>) tutulur.
-          Geliştiriciye ait bir uzak veritabanı bulunmaz ve kayıtlarınız harici bir sunucuya gönderilmez.
+          dükkan yükseltmeleri, ses/titreşim tercihleri ve reklam çarpanı durumu) öncelikli olarak kendi cihazınızdaki
+          yerel depolama alanında (<code>localStorage</code>) saklanır.
+        </p>
+        <ul>
+          <li>
+            <strong>Android Otomatik Yedekleme:</strong> Google Play Android sürümünde kayıt dosyanız, oyunu silip
+            yeniden yüklediğinizde ilerlemenizin kaybolmaması için Android'in standart <em>Auto Backup</em> sistemiyle
+            kendi cihaz/Google yedekleme alanınıza otomatik olarak aynalanır.
+          </li>
+          <li>
+            <strong>İsteğe Bağlı Web Bulut Kayıt (Firebase):</strong> Yalnızca Web/PWA sürümünde kullanıcı açıkça
+            <em>"Google Hesabı ile Bağlan"</em> seçeneğini kullanırsa, Firebase Authentication üzerinden alınan benzersiz
+            kullanıcı kimliği (<code>UID</code>) ile yalnızca oyun kayıt durumu Cloud Firestore üzerinde saklanır.
+            Ad, e-posta veya konum gibi kişisel veriler veritabanına yazılmaz ve kullanıcı dilediği an
+            <em>Bulut Kayıt → Bulut Kaydını Sil</em> butonuyla bulut kaydını kalıcı olarak silebilir.
+          </li>
+        </ul>
+
+        <h2>4. Uygulama İçi Satın Almalar (Google Play Billing &amp; Apple StoreKit)</h2>
+        <p>
+          GSM Simulator; isteğe bağlı tek seferlik ve tekrarlanabilir oyun içi paketler sunar (<code>remove_ads</code>,
+          <code>pack_acil_kasa</code>, <code>pack_usta_atolye</code>, <code>pack_patron_vip</code>). Tüm ödeme ve faturalandırma
+          süreçleri doğrudan <strong>Google Play</strong> veya <strong>Apple App Store</strong> tarafından işlenir.
+          Geliştirici; kart bilgilerinize, fatura adresinize veya ödeme yöntemlerinize erişmez; yalnızca satın alınan
+          ürünlerin sahiplik ve geri yükleme (<em>Satın Almaları Geri Yükle</em>) doğrulama bilgisini cihazda işler.
         </p>
 
-        <h2>4. Reklam Kimliği ve Google AdMob Veri Kullanımı</h2>
+        <h2>5. Reklam Kimliği ve Google AdMob Veri Kullanımı</h2>
         <p>
           Uygulamayı ücretsiz sunabilmek amacıyla Android ve iOS mağaza sürümlerinde <strong>Google AdMob</strong>
-          reklam altyapısı entegre edilmiştir:
+          reklam altyapısı entegre edilmiştir (<em>Reklamları Kaldır</em> veya <em>Patron VIP</em> sahipleri için
+          zorunlu geçiş ve banner reklamları kalıcı olarak devre dışı kalır):
         </p>
         <ul>
           <li>
@@ -222,7 +254,7 @@
           </li>
           <li>
             <strong>Düşük Frekanslı Geçiş Reklamları (Interstitial Ads):</strong> Kullanıcı deneyimini korumak için
-            ilk 4 oyun gününde hiç gösterilmez; sonrasında yalnızca 5–7 oyun günü bitiminde ve en az 4 dakikalık
+            ilk 3 oyun gününde hiç gösterilmez; sonrasında yalnızca 4–5 oyun günü bitiminde ve en az 4 dakikalık
             gerçek zamanlı bekleme süresiyle sınırlı olarak gösterilir.
           </li>
           <li>
@@ -245,14 +277,15 @@
           </li>
         </ul>
 
-        <h2>5. Yurt Dışına Veri Aktarımı</h2>
+        <h2>6. Yurt Dışına Veri Aktarımı</h2>
         <p>
-          Oyun kayıtlarınız cihaz dışına aktarılmaz. Yalnızca mobil mağaza sürümlerinde Google AdMob reklam çağrıları
-          kapsamında, KVKK Madde 9 ve GDPR ilkeleri doğrultusunda ilgili reklam sağlayıcısının (Google LLC) küresel
-          sunucularıyla teknik reklam isteği iletişimi gerçekleşebilir.
+          Mobil uygulamada standart oyun kayıtlarınız geliştirici sunucularına aktarılmaz. Yalnızca Google AdMob reklam
+          çağrıları, Google Play / Apple Store satın alma doğrulamaları ve (yalnızca Web/PWA'da kullanıcı tercih ederse)
+          Firebase bulut yedekleme işlemleri kapsamında, KVKK Madde 9 ve GDPR ilkeleri doğrultusunda ilgili küresel
+          sağlayıcılarla (Google LLC / Apple Inc.) teknik iletişim gerçekleşebilir.
         </p>
 
-        <h2>6. KVKK Madde 11 Kapsamındaki Haklarınız ve Kontrol Araçları</h2>
+        <h2>7. KVKK Madde 11 Kapsamındaki Haklarınız ve Veri Silme Araçları</h2>
         <p>KVKK Madde 11 uyarınca veri sahibi olarak kişisel verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltilmesini veya silinmesini isteme haklarına sahipsiniz. Uygulama içinde şu araçları doğrudan kullanabilirsiniz:</p>
         <ul>
           <li>
@@ -260,8 +293,9 @@
             tüm yerel oyun verilerinizi JSON dosyası olarak indirebilir veya kopyalayabilirsiniz.
           </li>
           <li>
-            <strong>Kalıcı Silme:</strong> Aynı ekrandaki <em>"Tüm Oyun Verilerini Sil"</em> seçeneği ile cihazdaki tüm
-            yerel kayıtları anında ve kalıcı olarak temizleyebilirsiniz.
+            <strong>Kalıcı Silme:</strong> <em>Ayarlar → Gizlilik &amp; Veri → Tüm Verileri Sil</em> seçeneği ile
+            cihazdaki tüm yerel kayıtları, Web sürümünde ise <em>Bulut Kayıt → Bulut Kaydını Sil</em> seçeneği ile
+            bulut yedeğinizi anında ve kalıcı olarak silebilirsiniz.
           </li>
           <li>
             <strong>Reklam Tercihlerini Yönetme:</strong> Cihaz ayarlarınızdan (Android: <em>Ayarlar → Google → Reklamlar</em>;
@@ -270,18 +304,18 @@
           </li>
         </ul>
 
-        <h2>7. Çocukların Gizliliği (COPPA &amp; PEGI 3 / 4+)</h2>
+        <h2>8. Çocukların Gizliliği (COPPA &amp; PEGI 3 / 4+)</h2>
         <p>
           GSM Simulator her yaşa uygun, gerçek para ile kumar/bahis içermeyen bir simülasyon oyunudur. 13 yaş altındaki
           kullanıcılardan bilerek kişisel veri toplanmaz.
         </p>
 
-        <h2>8. İletişim ve Veri Sorumlusu</h2>
+        <h2>9. İletişim ve Veri Sorumlusu</h2>
         <p>
           <strong>Geliştirici / Veri Sorumlusu:</strong> EsOra Mobile Studio<br />
           <strong>Destek ve KVKK Başvuru E-postası:</strong>
           <a href="mailto:esorastudiodestek@gmail.com">esorastudiodestek@gmail.com</a><br />
-          KVKK kapsamındaki bilgi talepleriniz, veri silme sorularınız veya teknik destek bildirimleriniz için
+          KVKK kapsamındaki bilgi talepleriniz, hesap/veri silme talepleriniz veya teknik destek bildirimleriniz için
           yukarıdaki destek e-posta adresi üzerinden bizimle iletişime geçebilirsiniz.
         </p>
       </section>
@@ -290,21 +324,29 @@
         <h2>English Privacy Policy Summary (Google Play &amp; App Store Review)</h2>
         <p>
           <strong>GSM Simulator</strong> (<code>com.esnafgsm.simulator</code>) is a single-player shop and smartphone
-          repair simulation game. All gameplay saves, inventory, settings, and career statistics are stored exclusively
-          locally on your device via <code>localStorage</code>. We do not collect names, emails, location, contacts, or
-          camera/microphone data, and we do not operate a personal-data backend server.
+          repair simulation game. On mobile devices, gameplay saves, inventory, settings, and career statistics are
+          stored locally via <code>localStorage</code> and mirrored to Android Auto Backup so progress survives
+          reinstalls without requiring an account login. On Web/PWA, players may optionally link a Google account
+          (Firebase Authentication &amp; Cloud Firestore) to sync game progress keyed strictly by UID with zero PII
+          stored and instant one-tap deletion inside <em>Cloud Save → Delete Cloud Save</em>.
+        </p>
+        <p>
+          Optional in-app purchases (<code>remove_ads</code>, <code>pack_acil_kasa</code>, <code>pack_usta_atolye</code>,
+          <code>pack_patron_vip</code>) are processed exclusively by Google Play Billing or Apple StoreKit. We never
+          access or store payment card details.
         </p>
         <p>
           In native Android and iOS builds, <strong>Google AdMob</strong> may process Advertising IDs (AAID/IDFA),
           coarse device diagnostics, and ad interaction metrics strictly to deliver optional user-confirmed Rewarded
-          Video Ads (e.g., 2x cash multiplier, 2x offline/daily passive income) and low-frequency end-of-day
-          Interstitial Ads (every 5–7 in-game days). Personalized advertising requires explicit consent via Google UMP
-          (GDPR/KVKK) and Apple App Tracking Transparency (ATT); non-personalized ads are served if consent is declined.
+          Video Ads (e.g., 2x cash multiplier, 2x offline/daily passive income), optional Title Menu banners, and
+          low-frequency end-of-day Interstitial Ads (every 4–5 in-game days with at least a 4-minute real-time
+          cooldown). Personalized advertising requires explicit consent via Google UMP (GDPR/KVKK) and Apple App
+          Tracking Transparency (ATT); non-personalized ads are served if consent is declined.
         </p>
         <p>
           Players can export their full local save file as JSON or permanently erase all local application data at any
-          time via in-app <em>Settings → Privacy &amp; Data</em>. For privacy or support inquiries, contact
-          <strong>EsOra Mobile Studio</strong> at
+          time via in-app <em>Settings → Privacy &amp; Data</em>. For privacy, data deletion, or support inquiries,
+          contact <strong>EsOra Mobile Studio</strong> at
           <a href="mailto:esorastudiodestek@gmail.com">esorastudiodestek@gmail.com</a>.
         </p>
       </section>

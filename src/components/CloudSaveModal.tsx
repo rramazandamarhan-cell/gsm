@@ -18,13 +18,18 @@ import {
   deleteCloudSave,
   hasCheckedCloudSaveInSession,
   loadShopFromCloud,
+  restoreShopStateFromNativeBackup,
   saveShopToCloud,
   signInCloudSave,
   signOutCloudSave,
 } from '../game/cloudSaveService';
 import { useLanguage } from '../game/i18n';
-import { isNativeBackupSupported } from '../game/nativeBackupService';
+import {
+  flushNativeBackupNow,
+  isNativeBackupSupported,
+} from '../game/nativeBackupService';
 import { soundFX } from '../game/sound';
+import { getRuntimePlatform } from '../game/storeBridge';
 import { ShopState } from '../game/types';
 
 interface CloudSaveModalProps {
@@ -72,6 +77,7 @@ export const CloudSaveModal: React.FC<CloudSaveModalProps> = ({
   } | null>(null);
 
   const nativeAutoBackupActive = isNativeBackupSupported();
+  const isNativeMobileApp = getRuntimePlatform() !== 'web';
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -205,6 +211,73 @@ export const CloudSaveModal: React.FC<CloudSaveModalProps> = ({
     }
   };
 
+  const handleNativeBackupNow = async () => {
+    if (busy || !localShop) return;
+    soundFX.playClick();
+    setBusy('BACKUP');
+    setStatusMsg(null);
+    try {
+      await flushNativeBackupNow(JSON.stringify(localShop));
+      soundFX.playCashRegister();
+      setStatusMsg({
+        tone: 'positive',
+        text: bi(
+          `Gün ${localShop.day} kariyerin cihaz yedekleme alanına işlendi. Android otomatik yedeği Google hesabınla senkronlanır.`,
+          `Day ${localShop.day} career saved to native backup storage. Android Auto Backup syncs it automatically with your device Google account.`
+        ),
+      });
+    } catch {
+      setStatusMsg({
+        tone: 'negative',
+        text: bi(
+          'Cihaz yedeği güncellenemedi. Lütfen tekrar dene.',
+          'Could not update native backup. Please try again.'
+        ),
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleNativeRestoreNow = async () => {
+    if (busy) return;
+    soundFX.playClick();
+    setBusy('RESTORE');
+    setStatusMsg(null);
+    try {
+      const restored = await restoreShopStateFromNativeBackup();
+      if (restored) {
+        soundFX.playQuestClaim();
+        onRestoreCloudShop(restored);
+        setStatusMsg({
+          tone: 'positive',
+          text: bi(
+            `Cihaz yedeği geri yüklendi! (Gün ${restored.day}) Kaldığın yerden devam edebilirsin.`,
+            `Device backup restored! (Day ${restored.day}) Ready to continue.`
+          ),
+        });
+      } else {
+        setStatusMsg({
+          tone: 'neutral',
+          text: bi(
+            'Bu cihazda henüz kaydedilmiş bir yedek bulunamadı.',
+            'No saved native backup was found on this device yet.'
+          ),
+        });
+      }
+    } catch {
+      setStatusMsg({
+        tone: 'negative',
+        text: bi(
+          'Yedek okunurken bir sorun oluştu.',
+          'Could not read device backup.'
+        ),
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 backdrop-blur-sm p-2"
@@ -323,29 +396,102 @@ export const CloudSaveModal: React.FC<CloudSaveModalProps> = ({
             )}
           </div>
 
-          {/* RIGHT: Firebase Cloud Save */}
+          {/* RIGHT: Native Google Drive Auto Backup (Android/iOS) OR Firebase Cloud Save (Web/PWA) */}
           <div className="col-span-7 rounded-xl border border-white/10 bg-[#0D131C] p-2.5 flex flex-col justify-between gap-2 min-w-0">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
                 <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0" />
                 <span className="text-[11px] font-extrabold text-slate-100 truncate">
-                  {bi('Google Bulut Kayıt', 'Google Cloud Save')}
+                  {isNativeMobileApp
+                    ? bi('Google Otomatik Yedekleme', 'Google Auto Backup')
+                    : bi('Google Bulut Kayıt', 'Google Cloud Save')}
                 </span>
               </div>
-              {cloudUser && (
-                <button
-                  type="button"
-                  disabled={Boolean(busy)}
-                  onClick={handleSignOut}
-                  className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#182230] hover:bg-[#223044] px-2 py-0.5 text-[9.5px] font-bold text-slate-300 cursor-pointer shrink-0"
-                >
-                  <LogOut className="w-3 h-3" />
-                  <span>{bi('Çıkış', 'Sign Out')}</span>
-                </button>
+              {isNativeMobileApp ? (
+                <span className="rounded-md border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[9.5px] font-extrabold text-emerald-300 shrink-0">
+                  {bi('Otomatik Aktif ✓', 'Auto Active ✓')}
+                </span>
+              ) : (
+                cloudUser && (
+                  <button
+                    type="button"
+                    disabled={Boolean(busy)}
+                    onClick={handleSignOut}
+                    className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#182230] hover:bg-[#223044] px-2 py-0.5 text-[9.5px] font-bold text-slate-300 cursor-pointer shrink-0"
+                  >
+                    <LogOut className="w-3 h-3" />
+                    <span>{bi('Çıkış', 'Sign Out')}</span>
+                  </button>
+                )
               )}
             </div>
 
-            {!cloudUser ? (
+            {isNativeMobileApp ? (
+              <div className="flex-1 flex flex-col justify-between gap-2">
+                <p className="text-[10px] text-slate-300 leading-snug">
+                  {bi(
+                    'Ayrı bir giriş yapmana gerek yok. Kariyerin sistem yedeklemesine otomatik işlenir; telefonu sıfırlamadıkça silip yüklesen de Google yedeğinden geri gelir.',
+                    'No separate sign-in needed. Your career mirrors automatically to device system backup and restores upon reinstall via your Google account.'
+                  )}
+                </p>
+
+                <div className="rounded-lg border border-white/10 bg-[#141C27] p-2 flex items-center justify-between gap-2 min-w-0">
+                  <div className="min-w-0">
+                    <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                      {bi('Aktif Kariyer', 'Active Career')}
+                    </div>
+                    {localShop ? (
+                      <div className="text-[11px] font-extrabold text-white truncate">
+                        {localShop.shopName?.trim() || 'Pasaj GSM'}{' '}
+                        <span className="font-mono text-[10px] text-amber-300">
+                          · {bi(`Gün ${localShop.day}`, `Day ${localShop.day}`)} ·{' '}
+                          {formatMoney(localShop.cash)}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-slate-400">
+                        {bi('Yerel kayıt yok', 'No local save')}
+                      </div>
+                    )}
+                  </div>
+                  {localShop && (
+                    <span className="text-[9.5px] font-mono font-bold text-emerald-300 shrink-0">
+                      {localShop.reputation}★
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={Boolean(busy) || !localShop}
+                    onClick={handleNativeBackupNow}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg bg-amber-500 hover:bg-amber-400 px-2.5 py-1.5 text-[10.5px] font-extrabold text-slate-950 disabled:opacity-45 cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    {busy === 'BACKUP' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <CloudUpload className="w-3.5 h-3.5" />
+                    )}
+                    <span>{bi('Şimdi Yedekle', 'Back Up Now')}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={Boolean(busy)}
+                    onClick={handleNativeRestoreNow}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-sky-400/45 bg-sky-500/20 hover:bg-sky-500/30 px-2.5 py-1.5 text-[10.5px] font-extrabold text-sky-100 disabled:opacity-45 cursor-pointer transition-colors whitespace-nowrap"
+                  >
+                    {busy === 'RESTORE' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <CloudDownload className="w-3.5 h-3.5" />
+                    )}
+                    <span>{bi('Yedekten Yükle', 'Restore Backup')}</span>
+                  </button>
+                </div>
+              </div>
+            ) : !cloudUser ? (
               <div className="flex-1 flex flex-col justify-between gap-2">
                 <p className="text-[10.5px] text-slate-300 leading-snug">
                   {bi(

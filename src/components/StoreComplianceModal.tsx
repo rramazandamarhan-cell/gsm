@@ -545,8 +545,8 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
                   <p className="text-[9.5px] sm:text-[10px] text-slate-300 leading-snug line-clamp-3">
                     {legalView === 'privacy'
                       ? bi(
-                          'GSM Simulator oyun kaydını yalnızca cihaz içi localStorage alanında saklar. Mobil mağaza sürümlerinde isteğe bağlı ödüllü/geçiş reklamları için Google AdMob (GDPR/ATT onaylı) kullanılabilir.',
-                          'GSM Simulator stores game progress locally via localStorage. Native store builds may use Google AdMob for optional rewarded & low-frequency interstitial ads with GDPR/ATT consent.'
+                          'Oyun kaydın cihaz içi depolama ve Android Oto-Yedekleme ile korunur. Mağaza sürümlerinde isteğe bağlı satın almalar Google Play/App Store, reklamlar ise Google AdMob (GDPR/ATT onaylı) üzerinden işlenir.',
+                          'Game progress is stored on-device with Android Auto Backup. Store purchases run via Google Play/App Store, and optional ads use Google AdMob with GDPR/ATT consent.'
                         )
                       : bi(
                           'Bu oyun tamamen kurgusal bir ticaret simülasyonudur. Gerçek para ile kumar/bahis içermez. Marka, model ve sanatçı isimleri tamamen kurgusal parodidir.',

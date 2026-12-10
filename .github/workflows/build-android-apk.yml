@@ -281,13 +281,14 @@ jobs:
               print(f"Patched {ma_path} for Sticky Immersive Fullscreen OK")
           PYEOF
 
-          # Stamp semantic versionName, auto-incrementing versionCode, and minSdkVersion >= 24 (Google Play Automatic Protection)
+          # Stamp semantic versionName from package.json, auto-incrementing versionCode, and minSdkVersion >= 24 (Google Play Automatic Protection)
           GRADLE_FILE="android/app/build.gradle"
           if [ -f "$GRADLE_FILE" ]; then
             VERSION_CODE="${{ github.run_number }}"
+            VERSION_NAME="$(node -p "require('./package.json').version || '1.0.1'")"
             sed -i "s/versionCode [0-9]\+/versionCode ${VERSION_CODE}/" "$GRADLE_FILE"
-            sed -i 's/versionName "[^"]*"/versionName "1.0.0"/' "$GRADLE_FILE"
-            echo "Stamped versionCode=${VERSION_CODE} versionName=1.0.0"
+            sed -i "s/versionName \"[^\"]*\"/versionName \"${VERSION_NAME}\"/" "$GRADLE_FILE"
+            echo "Stamped versionCode=${VERSION_CODE} versionName=${VERSION_NAME}"
           fi
 
           VARS_FILE="android/variables.gradle"

@@ -131,12 +131,20 @@
           resmi bağlantısı, sponsorluğu veya onayı bulunmamaktadır.
         </p>
 
-        <h2>3. Sanal Ekonomi, Ödüllü Reklamlar ve Çarpan Kuralları</h2>
+        <h2>3. Sanal Ekonomi, Uygulama İçi Satın Almalar ve Reklam Kuralları</h2>
         <ul>
           <li>
             Oyundaki Türk Lirası (₺) tutarları, ikinci el telefon ekspertiz değerleri, gümrük ihaleleri, kredi
             paketleri, vergi kesintileri ve şube gelirleri yalnızca eğlence amaçlı sanal simülasyon değerleridir.
             Gerçek parasal değeri yoktur, nakde çevrilemez ve finansal/hukuki tavsiye niteliği taşımaz.
+          </li>
+          <li>
+            <strong>Uygulama İçi Satın Almalar (IAP):</strong> Uygulama içinde isteğe bağlı olarak sunulan kalıcı
+            (<code>remove_ads</code>, <code>pack_usta_atolye</code>, <code>pack_patron_vip</code>) ve tekrarlanabilir
+            (<code>pack_acil_kasa</code>) dijital paketler doğrudan Google Play veya Apple App Store ödeme altyapısı
+            üzerinden işlenir. Kalıcı paketler, uygulamayı yeniden yüklediğinizde aynı mağaza hesabıyla
+            <em>Satın Almaları Geri Yükle</em> üzerinden geri kazanılabilir. İade ve iptal talepleri Google Play /
+            Apple App Store politikalarına tabidir.
           </li>
           <li>
             Mobil sürümlerde sunulan <strong>Google AdMob</strong> ödüllü video reklamları (2x Para Çarpanı, 2x
@@ -145,24 +153,27 @@
             tanımlanmayabilir.
           </li>
           <li>
-            Düşük frekanslı geçiş reklamları yalnızca 5–7 oyun günü bitiminde otomatik olarak gösterilir.
+            Düşük frekanslı geçiş reklamları ilk 3 oyun gününde gösterilmez; sonrasında yalnızca 4–5 oyun günü
+            bitiminde ve en az 4 dakika bekleme süresiyle gösterilir (<em>Reklamları Kaldır</em> veya <em>Patron VIP</em>
+            sahiplerinde tamamen kapalıdır).
           </li>
         </ul>
 
-        <h2>4. Yerel Veri Saklama (<code>localStorage</code>) ve Yedekleme Sorumluluğu</h2>
+        <h2>4. Yerel Kayıt, Android Otomatik Yedekleme ve İsteğe Bağlı Bulut Yedek</h2>
         <p>
-          Kullanıcı gizliliğini korumak amacıyla tüm oyun kayıtları yalnızca cihaz içi yerel depolamada
-          (<code>localStorage</code>) saklanır. Tarayıcı önbelleğinin temizlenmesi, uygulamanın kaldırılması veya
-          cihaz değişikliği durumlarında oyun ilerlemesi silinebilir. Kayıp yaşamamak için
-          <em>Ayarlar → Gizlilik &amp; Veri</em> bölümünden düzenli olarak JSON yedeği almanız önerilir.
+          Oyun kayıtları öncelikli olarak cihaz içi yerel depolamada (<code>localStorage</code>) saklanır ve Android
+          uygulamasında sistemin otomatik yedekleme (<em>Android Auto Backup</em>) mekanizmasıyla aynalanır. Web/PWA
+          sürümünde kullanıcı isteğe bağlı olarak Google hesabıyla bulut yedekleme yapabilir. Veri kaybı riskini
+          en aza indirmek için <em>Ayarlar → Gizlilik &amp; Veri</em> bölümünden düzenli olarak JSON yedeği almanız
+          önerilir.
         </p>
 
         <h2>5. Fikri Mülkiyet ve Kabul Edilebilir Kullanım</h2>
         <p>
           GSM Simulator'ın kaynak kodu, arayüz tasarımı, illüstrasyonları, ses efektleri ve oyun metinleri ilgili
           telif haklarıyla korunmaktadır. Uygulamayı yalnızca kişisel ve ticari olmayan eğlence amacıyla
-          kullanabilirsiniz; tersine mühendislik, izinsiz kopyalama, reklam mekanizmalarını manipüle etme veya
-          yeniden dağıtım yasaktır.
+          kullanabilirsiniz; tersine mühendislik, izinsiz kopyalama, reklam veya satın alma mekanizmalarını manipüle
+          etme veya yeniden dağıtım yasaktır.
         </p>
 
         <h2>6. Sorumluluğun Sınırlandırılması, İletişim ve Uygulanacak Hukuk</h2>
@@ -188,10 +199,12 @@
           any real-world electronics manufacturer, telecom carrier, or financial institution.
         </p>
         <p>
-          All in-game currency, loans, taxes, auctions, and rewarded ad multipliers (such as 2x cash or 2x passive
-          income) are strictly virtual simulation mechanics with zero real-world monetary value. All progress is stored
-          locally on your device (<code>localStorage</code>); please use the in-app JSON export backup before uninstalling
-          or switching devices.
+          All in-game currency, loans, taxes, auctions, and rewarded ad multipliers are strictly virtual simulation
+          mechanics with zero real-world monetary value. Optional in-app purchases (<code>remove_ads</code>,
+          <code>pack_acil_kasa</code>, <code>pack_usta_atolye</code>, <code>pack_patron_vip</code>) are billed and
+          governed exclusively by Google Play or Apple App Store terms and refund policies; permanent purchases can be
+          restored via in-app Restore Purchases. Game progress is stored locally on your device with Android Auto
+          Backup (and optional Google Cloud Save on Web/PWA); you may also export a JSON backup anytime in Settings.
         </p>
       </section>
 
