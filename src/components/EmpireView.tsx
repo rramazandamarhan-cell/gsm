@@ -583,9 +583,9 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
 
   return (
     <div className="relative h-full flex-1 min-h-0 flex flex-col overflow-hidden bg-[#0F141B] p-1.5 [@media(min-height:560px)]:p-2 gap-1.5">
-      {/* COMPACT TOOLBAR — ALL 6 SUB-TABS ALWAYS VISIBLE */}
+      {/* COMPACT LANDSCAPE TOOLBAR — ZERO SCROLL */}
       <div className="shrink-0 flex flex-nowrap items-center justify-between gap-1 rounded-xl border border-white/10 bg-[#151D28] px-1.5 py-1 overflow-hidden">
-        <div className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden">
+        <div className="flex items-center gap-0.5 md:gap-1 min-w-0 flex-1 overflow-hidden">
           {(
             [
               ['CLASSIFIEDS', Search, bi('Sarı İlan', 'Classifieds')],
@@ -614,7 +614,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
               key={id}
               type="button"
               onClick={() => setSubTab(id)}
-              className={`inline-flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] sm:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1 rounded-lg px-1.5 md:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9px] md:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 subTab === id
                   ? id === 'KERMES' && kermesOpen
                     ? 'bg-emerald-500 text-slate-950'
@@ -624,7 +624,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
                   : 'bg-[#0E141D] text-slate-300 hover:text-white border border-white/10'
               }`}
             >
-              <Icon className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
+              <Icon className="hidden md:block w-3 h-3 shrink-0" />
               <span>{label}</span>
             </button>
           ))}
@@ -633,7 +633,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
         <button
           type="button"
           onClick={onBackToCounter}
-          className="rounded-lg border border-white/10 bg-[#1B2432] px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] sm:text-[10px] font-semibold text-slate-200 hover:bg-[#243042] whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex rounded-lg border border-white/10 bg-[#1B2432] px-1.5 md:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9px] md:text-[10px] font-semibold text-slate-200 hover:bg-[#243042] whitespace-nowrap shrink-0 cursor-pointer"
         >
           ← {bi('Tezgah', 'Counter')}
         </button>
@@ -872,7 +872,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
         ) : activeLot && (
         <div className="h-full flex-1 min-h-0 flex flex-row gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
           {/* Left: All 6 Dynamic Cash-Unlocked Auction Tiers — 6-Row Rail */}
-          <div className="h-full w-[165px] sm:w-[190px] lg:w-[240px] shrink-0 grid grid-cols-1 grid-rows-6 gap-1 [@media(min-height:560px)]:gap-1.5 min-h-0 overflow-hidden">
+          <div className="h-full w-[170px] md:w-[205px] lg:w-[240px] shrink-0 grid grid-cols-1 grid-rows-6 gap-1 [@media(min-height:560px)]:gap-1.5 min-h-0 overflow-hidden">
             {auctionLots.slice(0, 6).map((lot, idx) => {
               const selected = idx === selectedLotIdx;
               const reqCash = lot.requiredCash ?? 0;
@@ -893,7 +893,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] [@media(min-height:560px)]:text-[11px] font-bold text-slate-100 truncate">
+                    <span className="text-[10.5px] [@media(min-height:560px)]:text-[11px] font-bold text-slate-100 truncate">
                       #{idx + 1} · {lot.sessionLabel ?? lot.lotTitle}
                     </span>
                     {lot.resolved ? (
@@ -910,12 +910,12 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
                         {formatTRY(reqCash)}
                       </span>
                     ) : (
-                      <span className="font-mono text-[9.5px] [@media(min-height:560px)]:text-[10.5px] font-extrabold text-amber-300 shrink-0 tabular-nums">
+                      <span className="font-mono text-[10px] [@media(min-height:560px)]:text-[10.5px] font-extrabold text-amber-300 shrink-0 tabular-nums">
                         {formatTRY(lot.startingBid)}
                       </span>
                     )}
                   </div>
-                  <div className="text-[8.5px] [@media(min-height:560px)]:text-[9.5px] text-slate-400 truncate tabular-nums flex items-center gap-1">
+                  <div className="text-[9px] [@media(min-height:560px)]:text-[9.5px] text-slate-400 truncate tabular-nums flex items-center gap-1">
                     <span>
                       {lot.devices.length} {bi('cihaz', 'phones')}
                     </span>
@@ -929,7 +929,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
           </div>
 
           {/* Right: Rich Auction Hall Stage */}
-          <div className="md:h-full flex-1 min-w-0 rounded-xl border border-white/10 bg-[#151D28] p-2 [@media(min-height:560px)]:p-2.5 flex flex-col justify-between gap-1.5 [@media(min-height:560px)]:gap-2 md:overflow-hidden">
+          <div className="h-full flex-1 min-w-0 rounded-xl border border-white/10 bg-[#151D28] p-2 [@media(min-height:560px)]:p-2.5 flex flex-col justify-between gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
             {/* Stage Header */}
             <div className="shrink-0 flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -959,8 +959,8 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
             </div>
 
             {/* Sealed Crate Manifest + Mystery Boxes + Bonus Accessories */}
-            <div className="shrink-0 grid grid-cols-1 sm:grid-cols-12 gap-1.5 [@media(min-height:560px)]:gap-2">
-              <div className="sm:col-span-7 rounded-xl border border-white/8 bg-[#0E141D] p-1.5 [@media(min-height:560px)]:p-2 flex items-center justify-around gap-1 overflow-hidden">
+            <div className="shrink-0 grid grid-cols-12 gap-1.5 [@media(min-height:560px)]:gap-2">
+              <div className="col-span-7 rounded-xl border border-white/8 bg-[#0E141D] p-1.5 [@media(min-height:560px)]:p-2 flex items-center justify-around gap-1 overflow-hidden">
                 {activeLot.devices.map((d) => (
                   <div key={d.uid} className="flex flex-col items-center gap-0.5 min-w-0">
                     <div className="w-6 h-9 [@media(min-height:540px)]:w-8 [@media(min-height:540px)]:h-12 rounded-lg border border-white/15 bg-[#1B2432] flex flex-col items-center justify-center relative">
@@ -990,7 +990,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
                 ))}
               </div>
 
-              <div className="sm:col-span-5 rounded-xl border border-white/8 bg-[#0E141D] p-1.5 [@media(min-height:560px)]:p-2 flex flex-col justify-between text-[9.5px] tabular-nums overflow-hidden">
+              <div className="col-span-5 rounded-xl border border-white/8 bg-[#0E141D] p-1.5 [@media(min-height:560px)]:p-2 flex flex-col justify-between text-[9.5px] tabular-nums overflow-hidden">
                 <div className="font-bold text-slate-200 flex items-center justify-between gap-1">
                   <span className="inline-flex items-center gap-1 truncate">
                     <Package className="w-3 h-3 text-amber-400 shrink-0" />
@@ -1052,7 +1052,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
                 </div>
               ) : (
                 <div className="flex-1 min-h-0 flex flex-col justify-between gap-1 overflow-hidden">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1.5">
                     {AUCTION_RIVALS.slice(0, 3).map((r) => (
                       <div
                         key={r.name}
@@ -1124,7 +1124,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
                       )}
                 </button>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 tabular-nums">
+                <div className="grid grid-cols-4 gap-1.5 tabular-nums">
                   {bidSteps.map((step, idx) => (
                     <button
                       key={step}
@@ -1159,7 +1159,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
       {subTab === 'BRANCHES' && (
         <div className="h-full flex-1 min-h-0 flex flex-col gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
           {/* Compact Rival Strip */}
-          <div className="shrink-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 rounded-xl border border-white/10 bg-[#151D28] px-2.5 py-1 [@media(min-height:560px)]:px-3 [@media(min-height:560px)]:py-1.5 overflow-hidden">
+          <div className="shrink-0 flex flex-nowrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#151D28] px-2.5 py-1 [@media(min-height:560px)]:px-3 [@media(min-height:560px)]:py-1.5 overflow-hidden">
             <div className="flex items-center gap-1.5 min-w-0">
               <Store className="w-3.5 h-3.5 text-rose-400 shrink-0" />
               <span className="text-[11px] font-bold text-slate-100 truncate">
@@ -1203,7 +1203,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
             )}
           </div>
 
-          {/* 5 Branches + 6th Empire Portfolio Card = Responsive Stack on Portrait, 3x2 Zero-Scroll Grid on Landscape/Desktop */}
+          {/* 5 Branches + 6th Empire Portfolio Card = 3x2 Landscape Zero Scroll */}
           <div className="h-full flex-1 min-h-0 grid grid-cols-3 grid-rows-2 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
             {CITY_BRANCHES.map((raw) => {
               const b = getLocalizedBranch(raw.id, lang);
@@ -1579,7 +1579,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
         </div>
       )}
 
-      {/* SUB-TAB 5: NOSTALGIA MUSEUM (5-COL STRICT ZERO SCROLL) */}
+      {/* SUB-TAB 5: NOSTALGIA MUSEUM (5-COL LANDSCAPE ZERO SCROLL) */}
       {subTab === 'MUSEUM' && (
         <div className="h-full flex-1 min-h-0 flex flex-col gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
           {/* Museum Collection Header Bar */}
@@ -1603,7 +1603,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
             </div>
           </div>
 
-          {/* 5 Museum Cards — 5-Col Zero Scroll */}
+          {/* Museum Cards — 5-Col Landscape Zero Scroll */}
           <div className="h-full flex-1 min-h-0 grid grid-cols-5 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
             {MUSEUM_ITEMS.map((raw) => {
               const item = getLocalizedMuseumItem(raw.id, lang);
@@ -1722,7 +1722,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
               </p>
             </div>
 
-            <div className="hidden [@media(min-height:430px)]:grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-xl w-full text-left">
+            <div className="hidden [@media(min-height:430px)]:grid grid-cols-2 gap-2 max-w-xl w-full text-left">
               <div className="rounded-xl border border-emerald-400/25 bg-[#0E141D] p-2 [@media(min-height:540px)]:p-3 space-y-0.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-300">
                   <Store className="w-3.5 h-3.5 shrink-0" />
@@ -2035,36 +2035,36 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
           }}
         >
           <div
-            className="w-full max-w-lg max-h-[92dvh] overflow-y-auto pasaj-scroll rounded-2xl border border-amber-400/40 bg-[#151D28] p-3.5 sm:p-4 shadow-2xl space-y-2.5 sm:space-y-3"
+            className="w-full max-w-2xl max-h-[94dvh] overflow-hidden rounded-xl border border-amber-400/40 bg-[#151D28] p-3 shadow-2xl space-y-2"
             onClick={(e) => e.stopPropagation()}
           >
             {justBoughtMuseumId === selectedMuseumSpec.id && (
-              <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-extrabold text-emerald-300 flex items-center gap-2">
-                <Sparkles className="w-4 h-4 shrink-0" />
-                <span>
+              <div className="rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[10.5px] font-extrabold text-emerald-300 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
                   {bi(
-                    'Müzene Eklendi! İşte Bu Efsanenin Gizemli Arka Plan Hikayesi:',
-                    'Added to Your Museum! Here is the Legendary Backstory:'
+                    'Müzene Eklendi! İşte Bu Efsanenin Arka Plan Hikayesi:',
+                    'Added to Your Museum! Legendary Backstory:'
                   )}
                 </span>
               </div>
             )}
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl border border-white/10 bg-[#0D131C] p-2.5">
-                  <MuseumPhoneArt id={selectedMuseumSpec.id} className="w-14 h-20" />
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="rounded-lg border border-white/10 bg-[#0D131C] p-2 shrink-0">
+                  <MuseumPhoneArt id={selectedMuseumSpec.id} className="w-11 h-16" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div
-                    className="text-[10.5px] font-mono font-bold uppercase tracking-wider"
+                    className="text-[9.5px] font-mono font-bold uppercase tracking-wider truncate"
                     style={{ color: selectedMuseumSpec.accentColor }}
                   >
                     {selectedMuseumSpec.eraTag} · {selectedMuseumSpec.rarityLabel}
                   </div>
-                  <h3 className="font-display text-xs [@media(min-height:560px)]:text-sm font-extrabold text-slate-50 mt-0.5">
+                  <h3 className="font-display text-xs sm:text-sm font-extrabold text-slate-50 truncate">
                     {selectedMuseumSpec.name}
                   </h3>
-                  <div className="text-[10.5px] text-emerald-400 font-mono font-bold mt-0.5 tabular-nums">
+                  <div className="text-[10px] text-emerald-400 font-mono font-bold tabular-nums">
                     +{formatTRY(selectedMuseumSpec.dailyPassiveCash)}/{bi('gün', 'day')} · +
                     {selectedMuseumSpec.prestigeBonus} {bi('Prestij', 'Prestige')}
                   </div>
@@ -2076,24 +2076,24 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
                   setSelectedMuseumId(null);
                   setJustBoughtMuseumId(null);
                 }}
-                className="w-8 h-8 rounded-lg border border-white/10 bg-[#0E141D] flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
+                className="w-7 h-7 rounded-lg border border-white/10 bg-[#0E141D] flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="rounded-xl border border-white/8 bg-[#0E141D] p-2.5 space-y-1.5">
-              <div className="text-[9.5px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5" />
+            <div className="rounded-lg border border-white/8 bg-[#0E141D] p-2 space-y-1">
+              <div className="text-[9px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1">
+                <BookOpen className="w-3 h-3" />
                 {bi('CİHAZIN GEÇMİŞ HİKAYESİ', 'DEVICE BACKSTORY & ARCHIVE')}
               </div>
-              <p className="text-[10.5px] [@media(min-height:560px)]:text-[11px] italic text-amber-100/95 leading-snug">
+              <p className="text-[10px] italic text-amber-100/95 leading-snug line-clamp-2">
                 “{selectedMuseumSpec.story}”
               </p>
-              <p className="text-[10.5px] [@media(min-height:560px)]:text-[11px] text-slate-300 leading-snug border-t border-white/8 pt-1.5">
+              <p className="text-[10px] text-slate-300 leading-snug border-t border-white/8 pt-1 line-clamp-3">
                 {selectedMuseumSpec.fullHistory}
               </p>
-              <div className="border-t border-white/8 pt-1.5 text-[10.5px] font-semibold text-emerald-300">
+              <div className="border-t border-white/8 pt-1 text-[10px] font-semibold text-emerald-300 truncate">
                 {selectedMuseumSpec.collectorPerk}
               </div>
             </div>
@@ -2134,19 +2134,19 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
           onClick={() => setWonMysteryLot(null)}
         >
           <div
-            className="w-full max-w-lg max-h-[92dvh] overflow-y-auto pasaj-scroll rounded-2xl border border-fuchsia-400/40 bg-[#151D28] p-3.5 sm:p-4 shadow-2xl space-y-2.5 sm:space-y-3"
+            className="w-full max-w-2xl max-h-[94dvh] overflow-hidden rounded-xl border border-fuchsia-400/40 bg-[#151D28] p-3 shadow-2xl space-y-2"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-300">
-                  <Gift className="w-5 h-5" />
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-300 shrink-0">
+                  <Gift className="w-4 h-4" />
                 </div>
-                <div>
-                  <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-fuchsia-300">
-                    {bi('İHALE GANİMETİ & GİZEMLİ KUTULAR AÇILDI', 'AUCTION LOOT & MYSTERY BOXES OPENED')}
+                <div className="min-w-0">
+                  <div className="text-[9px] font-mono font-bold uppercase tracking-wider text-fuchsia-300 truncate">
+                    {bi('İHALE GANİMETİ & GİZEMLİ KUTULAR', 'AUCTION LOOT & MYSTERY BOXES')}
                   </div>
-                  <h3 className="font-display text-xs [@media(min-height:560px)]:text-sm font-extrabold text-slate-50">
+                  <h3 className="font-display text-xs sm:text-sm font-extrabold text-slate-50 truncate">
                     {wonMysteryLot.lotTitle}
                   </h3>
                 </div>
@@ -2154,17 +2154,17 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
               <button
                 type="button"
                 onClick={() => setWonMysteryLot(null)}
-                className="w-8 h-8 rounded-lg border border-white/10 bg-[#0E141D] flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
+                className="w-7 h-7 rounded-lg border border-white/10 bg-[#0E141D] flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="space-y-1.5">
-              {(wonMysteryLot.mysteryRewards ?? []).map((mr) => (
+            <div className="grid grid-cols-2 gap-1.5">
+              {(wonMysteryLot.mysteryRewards ?? []).slice(0, 4).map((mr) => (
                 <div
                   key={mr.id}
-                  className="rounded-xl border border-fuchsia-400/25 bg-[#0E141D] p-2.5 flex items-start justify-between gap-2"
+                  className="rounded-lg border border-fuchsia-400/25 bg-[#0E141D] p-2 flex items-start justify-between gap-1.5"
                 >
                   <div className="min-w-0">
                     <div className="text-[10px] font-mono font-bold text-fuchsia-300">

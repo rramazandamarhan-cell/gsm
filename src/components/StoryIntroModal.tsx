@@ -242,14 +242,14 @@ export const StoryIntroModal: React.FC<StoryIntroModalProps> = ({ onComplete }) 
           )}
         </div>
 
-        {/* Scrollable Middle Content on Compact Mobile */}
-        <div className="flex-1 min-h-0 overflow-y-auto pasaj-scroll overscroll-contain touch-pan-y px-3 py-2 sm:px-4 sm:py-2.5 flex flex-col sm:justify-center">
-          <div className="flex items-center gap-2 mb-1.5 shrink-0">
+        {/* Zero-Scroll Landscape Content */}
+        <div className="flex-1 min-h-0 overflow-hidden px-3 py-2 sm:px-4 flex flex-col justify-center">
+          <div className="flex items-center gap-2 mb-1 shrink-0">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/12 bg-[#1B2635] shrink-0">
               {beat.icon}
             </div>
             <div className="min-w-0">
-              <div className="text-[9.5px] font-semibold text-amber-400 tracking-wide">
+              <div className="text-[9px] font-semibold text-amber-400 tracking-wide">
                 {beat.kicker}
               </div>
               <h1 className="font-display text-xs sm:text-sm font-extrabold text-slate-50 leading-tight truncate">
@@ -258,41 +258,41 @@ export const StoryIntroModal: React.FC<StoryIntroModalProps> = ({ onComplete }) 
             </div>
           </div>
 
-          <p className="text-[10.5px] sm:text-[11px] text-slate-200 leading-snug mb-2">
+          <p className="text-[10px] sm:text-[10.5px] text-slate-200 leading-snug mb-1.5">
             {beat.body}
           </p>
 
           {beatIndex === 0 && (
-            <div className="rounded-lg border border-amber-500/25 bg-amber-500/8 px-2.5 py-2 text-[10.5px] text-amber-100 italic leading-snug">
+            <div className="rounded-lg border border-amber-500/25 bg-amber-500/8 px-2.5 py-1.5 text-[10px] text-amber-100 italic leading-snug">
               {beat.quote}
             </div>
           )}
 
           {beatIndex === 1 && (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {/* Live Neon Shop Signboard Preview */}
-              <div className="rounded-xl border border-white/10 bg-[#0A1018] p-2.5 flex flex-col items-center justify-center">
+              <div className="rounded-xl border border-white/10 bg-[#0A1018] p-2 flex flex-col items-center justify-center">
                 <div
-                  className={`rounded-lg border-2 px-4 py-1.5 text-center transition-all ${activeColorMeta.borderCls}`}
+                  className={`rounded-lg border-2 px-4 py-1 text-center transition-all ${activeColorMeta.borderCls}`}
                   style={{ boxShadow: activeColorMeta.glowStyle }}
                 >
                   <div
-                    className={`font-display text-sm sm:text-base font-black tracking-[0.16em] uppercase ${activeColorMeta.textCls}`}
+                    className={`font-display text-sm font-black tracking-[0.16em] uppercase ${activeColorMeta.textCls}`}
                   >
                     {finalShopName}
                   </div>
-                  <div className="font-mono text-[8px] tracking-[0.22em] text-slate-300/85 uppercase mt-0.5">
+                  <div className="font-mono text-[8px] tracking-[0.22em] text-slate-300/85 uppercase">
                     {bi('TEKNİK SERVİS · ALIM SATIM', 'TECH REPAIR · BUY & SELL')}
                   </div>
                 </div>
               </div>
 
               {/* Input + Sign Color Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                <div className="sm:col-span-7">
+              <div className="grid grid-cols-12 gap-2 items-center">
+                <div className="col-span-7">
                   <label
                     htmlFor="shop-name-input"
-                    className="block text-[9.5px] font-bold text-slate-400 mb-0.5"
+                    className="block text-[9px] font-bold text-slate-400 mb-0.5"
                   >
                     {bi('Dükkân Adı (maks. 22 karakter)', 'Shop Name (max 22 chars)')}
                   </label>
@@ -303,11 +303,11 @@ export const StoryIntroModal: React.FC<StoryIntroModalProps> = ({ onComplete }) 
                     value={shopNameDraft}
                     onChange={(e) => setShopNameDraft(e.target.value)}
                     placeholder={bi('Örn: Yıldız GSM', 'e.g. Starlight GSM')}
-                    className="w-full rounded-lg border border-white/18 bg-[#0D131D] px-2.5 py-1.5 text-xs font-bold text-slate-50 placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                    className="w-full rounded-lg border border-white/18 bg-[#0D131D] px-2.5 py-1 text-xs font-bold text-slate-50 placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
                   />
                 </div>
-                <div className="sm:col-span-5">
-                  <div className="text-[9.5px] font-bold text-slate-400 mb-0.5">
+                <div className="col-span-5">
+                  <div className="text-[9px] font-bold text-slate-400 mb-0.5">
                     {bi('Tabela Neon Rengi', 'Sign Neon Color')}
                   </div>
                   <div className="grid grid-cols-4 gap-1">
@@ -322,7 +322,7 @@ export const StoryIntroModal: React.FC<StoryIntroModalProps> = ({ onComplete }) 
                             soundFX.playClick();
                             setSignColor(opt.id);
                           }}
-                          className={`h-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
+                          className={`h-7 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
                             active
                               ? 'border-white scale-[1.03] bg-white/10'
                               : 'border-white/12 bg-[#0D131D] hover:border-white/30'
@@ -344,7 +344,7 @@ export const StoryIntroModal: React.FC<StoryIntroModalProps> = ({ onComplete }) 
 
               {/* Quick One-Tap Esnaf Presets */}
               <div className="flex flex-wrap items-center gap-1">
-                <span className="text-[9.5px] font-semibold text-slate-400 mr-1">
+                <span className="text-[9px] font-semibold text-slate-400 mr-1">
                   {bi('Hazır İsimler:', 'Quick Ideas:')}
                 </span>
                 {presets.map((preset) => (
@@ -355,7 +355,7 @@ export const StoryIntroModal: React.FC<StoryIntroModalProps> = ({ onComplete }) 
                       soundFX.playClick();
                       setShopNameDraft(preset);
                     }}
-                    className={`rounded-md border px-2 py-0.5 text-[9.5px] font-bold transition-colors cursor-pointer ${
+                    className={`rounded-md border px-2 py-0.5 text-[9px] font-bold transition-colors cursor-pointer ${
                       shopNameDraft.trim().toLowerCase() === preset.toLowerCase()
                         ? 'border-amber-400 bg-amber-500/20 text-amber-200'
                         : 'border-white/12 bg-[#0E1520] text-slate-300 hover:border-white/30 hover:text-white'
@@ -369,7 +369,7 @@ export const StoryIntroModal: React.FC<StoryIntroModalProps> = ({ onComplete }) 
           )}
 
           {beatIndex === 2 && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-1.5">
               {LEGACY_PATH_LIST.map((path) => {
                 const active = selectedLegacy === path.id;
                 const copy = lang === 'en' ? LEGACY_EN[path.id] : path;
@@ -389,41 +389,41 @@ export const StoryIntroModal: React.FC<StoryIntroModalProps> = ({ onComplete }) 
                       soundFX.playClick();
                       setSelectedLegacy(path.id);
                     }}
-                    className={`text-left rounded-xl border-2 p-2 transition-all cursor-pointer flex flex-col justify-between gap-1.5 ${borderCls}`}
+                    className={`text-left rounded-xl border-2 p-1.5 transition-all cursor-pointer flex flex-col justify-between gap-1 min-w-0 ${borderCls}`}
                   >
                     <div>
-                      <div className="flex items-center justify-between gap-1 mb-1">
-                        <div className="flex h-6 w-6 items-center justify-center rounded-lg border border-white/12 bg-[#1A2433] shrink-0">
+                      <div className="flex items-center justify-between gap-1 mb-0.5">
+                        <div className="flex h-5 w-5 items-center justify-center rounded-md border border-white/12 bg-[#1A2433] shrink-0">
                           {renderLegacyIcon(path.id)}
                         </div>
                         {active && (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-extrabold text-slate-950">
+                          <span className="inline-flex items-center gap-0.5 rounded bg-amber-400 px-1 py-0.5 text-[8.5px] font-extrabold text-slate-950">
                             <Check className="w-2.5 h-2.5" />
-                            <span>{bi('SEÇİLDİ', 'SELECTED')}</span>
+                            <span>{bi('SEÇİLDİ', 'PICKED')}</span>
                           </span>
                         )}
                       </div>
 
-                      <div className="font-display text-xs font-extrabold text-slate-50 leading-tight truncate">
+                      <div className="font-display text-[11px] font-extrabold text-slate-50 leading-tight truncate">
                         {copy.name}
                       </div>
-                      <div className="text-[10px] font-semibold text-amber-300/90 truncate">
+                      <div className="text-[9.5px] font-semibold text-amber-300/90 truncate">
                         {copy.title}
                       </div>
-                      <p className="text-[10px] text-slate-300 leading-tight line-clamp-2 mt-0.5">
+                      <p className="text-[9px] text-slate-300 leading-tight line-clamp-2 mt-0.5">
                         {copy.tagline}
                       </p>
                     </div>
 
-                    <div className="space-y-1 border-t border-white/8 pt-1.5 text-[10px]">
+                    <div className="space-y-0.5 border-t border-white/8 pt-1 text-[9.5px]">
                       <div className="font-bold text-emerald-300 leading-tight truncate">
                         {copy.passiveTitle}
                       </div>
-                      <div className="rounded bg-white/[0.04] border border-white/8 px-1.5 py-1">
+                      <div className="rounded bg-white/[0.04] border border-white/8 px-1.5 py-0.5">
                         <div className="font-bold text-amber-300 leading-tight truncate">
                           {copy.dialogueName}
                         </div>
-                        <div className="text-slate-400 leading-tight line-clamp-1">
+                        <div className="text-slate-400 leading-tight line-clamp-1 text-[8.5px]">
                           {copy.dialoguePreview}
                         </div>
                       </div>

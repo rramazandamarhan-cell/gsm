@@ -1,0 +1,169 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny catch-all (covers all unspecified collections & subcollections)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Requires authenticated, email-verified, non-anonymous Google account
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Inner ShopState map integrity, cross-field consistency, and Spark 1 GiB storage anti-bloat ceilings
+    function isValidShopStateMap(state, data) {
+      return state is map
+        && state.keys().size() >= 3
+        && state.keys().size() <= 160
+        && state.day is int
+        && state.day == data.day
+        && state.cash is number
+        && state.cash == data.cash
+        && state.reputation is number
+        && state.reputation == data.reputation
+        && state.level is int
+        && state.level == data.level
+        && state.totalPhonesSold is int
+        && state.totalPhonesSold == data.totalPhonesSold
+        && (!('shopName' in state) || (state.shopName is string && state.shopName.size() <= 60))
+        && state.inventory is list
+        && state.inventory.size() <= 200
+        && state.soldHistory is list
+        && state.soldHistory.size() <= 50
+        && state.history is list
+        && state.history.size() <= 40
+        && state.reviews is list
+        && state.reviews.size() <= 50
+        && (!('feedbackNotes' in state) || (state.feedbackNotes is list && state.feedbackNotes.size() <= 20))
+        && (!('complaintHistory' in state) || (state.complaintHistory is list && state.complaintHistory.size() <= 40))
+        && (!('installmentHistory' in state) || (state.installmentHistory is list && state.installmentHistory.size() <= 50))
+        && (!('repairTickets' in state) || (state.repairTickets is list && state.repairTickets.size() <= 60))
+        && (!('pendingInstallments' in state) || (state.pendingInstallments is list && state.pendingInstallments.size() <= 60));
+    }
+
+    // Standalone Entity Validation Blueprint (aligned verbatim with firebase-blueprint.json)
+    function isValidCloudSave(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.schemaVersion is int
+        && data.schemaVersion >= 8
+        && data.schemaVersion <= 100
+        && data.shopName is string
+        && data.shopName.size() >= 1
+        && data.shopName.size() <= 60
+        && data.day is int
+        && data.day >= 1
+        && data.day <= 100000
+        && data.cash is number
+        && data.cash >= -1000000000
+        && data.cash <= 1000000000000
+        && data.reputation is number
+        && data.reputation >= 0
+        && data.reputation <= 1000
+        && data.level is int
+        && data.level >= 1
+        && data.level <= 1000
+        && data.totalPhonesSold is int
+        && data.totalPhonesSold >= 0
+        && data.totalPhonesSold <= 10000000
+        && isValidShopStateMap(data.shopState, data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private per-user GSM Simulator cloud saves (zero PII, no listing, server-enforced 15s write cooldown for Spark free tier)
+    match /cloudSaves/{userId} {
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && incoming().keys().hasAll([
+          'ownerId',
+          'schemaVersion',
+          'shopName',
+          'day',
+          'cash',
+          'reputation',
+          'level',
+          'totalPhonesSold',
+          'shopState',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId',
+          'schemaVersion',
+          'shopName',
+          'day',
+          'cash',
+          'reputation',
+          'level',
+          'totalPhonesSold',
+          'shopState',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidCloudSave(incoming())
+        && incoming().ownerId == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidCloudSave(incoming())
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().schemaVersion >= existing().schemaVersion
+        && incoming().updatedAt == request.time
+        && request.time >= existing().updatedAt + duration.value(15, 's')
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'schemaVersion',
+            'shopName',
+            'day',
+            'cash',
+            'reputation',
+            'level',
+            'totalPhonesSold',
+            'shopState',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

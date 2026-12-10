@@ -5,6 +5,7 @@ import {
   Ban,
   BarChart3,
   CheckCircle2,
+  Cloud,
   Coffee,
   Compass,
   Crown,
@@ -38,6 +39,8 @@ import {
   buildDayHistoryEntry,
   calculatePrestige,
   formatTRY,
+  getEffectiveLoanTerms,
+  getEmergencyArtisanLoanOffer,
   getPrestigePointsEarned,
   getShopRank,
 } from '../game/engine';
@@ -62,6 +65,8 @@ interface PauseModalProps {
   onOpenWhatsNew?: () => void;
   adsRemoved?: boolean;
   onOpenRemoveAds?: () => void;
+  cloudConnected?: boolean;
+  onOpenCloudSave?: () => void;
   muted?: boolean;
   onToggleMute?: () => void;
 }
@@ -88,6 +93,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   onOpenWhatsNew,
   adsRemoved = false,
   onOpenRemoveAds,
+  cloudConnected = false,
+  onOpenCloudSave,
   muted = false,
   onToggleMute,
 }) => {
@@ -99,240 +106,269 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   const [savedNotice, setSavedNotice] = useState(false);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-2">
-      <div className="w-full max-w-[340px] sm:max-w-[380px] max-h-[90dvh] overflow-y-auto pasaj-scroll rounded-xl border border-white/10 bg-[#171F2A] p-2.5 sm:p-3 shadow-2xl flex flex-col gap-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <BrandLogo size="compact" />
-            <div className="min-w-0">
-              <h2 className="font-display text-xs sm:text-sm font-extrabold text-slate-50 leading-tight truncate">
-                {bi('Oyun Duraklatıldı', 'Game Paused')}
-              </h2>
-              <p className="text-[9.5px] text-slate-400 truncate">
-                {bi('İlerlemen otomatik kaydedildi.', 'Your progress is auto-saved.')}
-              </p>
+      <div className="w-full max-w-2xl max-h-[94dvh] overflow-hidden rounded-xl border border-white/10 bg-[#171F2A] p-2.5 shadow-2xl grid grid-cols-12 gap-2.5">
+        {/* LEFT COLUMN: Brand, Resume, Signboard, Career Controls */}
+        <div className="col-span-5 flex flex-col justify-between gap-1.5 min-w-0">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <BrandLogo size="compact" />
+                <div className="min-w-0">
+                  <h2 className="font-display text-xs font-extrabold text-slate-50 leading-tight truncate">
+                    {bi('Oyun Duraklatıldı', 'Game Paused')}
+                  </h2>
+                  <p className="text-[9px] text-slate-400 truncate">
+                    {bi('Oto-kayıt aktif', 'Auto-saved')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="inline-flex items-center gap-0.5 rounded-md border border-white/12 bg-[#0F151E] p-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setLang('tr')}
+                  className={`rounded px-1.5 py-0.5 text-[9px] font-extrabold cursor-pointer ${
+                    lang === 'tr' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
+                  }`}
+                >
+                  TR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLang('en')}
+                  className={`rounded px-1.5 py-0.5 text-[9px] font-extrabold cursor-pointer ${
+                    lang === 'en' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
+                  }`}
+                >
+                  EN
+                </button>
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={onResume}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-extrabold text-slate-950 hover:bg-amber-400 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-slate-950" />
+              <span>{bi('Devam Et', 'Resume')}</span>
+            </button>
+
+            {onRenameShop && (
+              <div className="rounded-lg border border-white/10 bg-[#101722] p-1.5 space-y-1">
+                <div className="flex items-center justify-between text-[9px] font-bold text-slate-300">
+                  <span>{bi('Dükkân Tabelası', 'Shop Signboard')}</span>
+                  {savedNotice && (
+                    <span className="text-emerald-400 font-extrabold">
+                      {bi('Kaydedildi ✓', 'Saved ✓')}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  maxLength={22}
+                  value={nameDraft}
+                  onChange={(e) => {
+                    setNameDraft(e.target.value);
+                    setSavedNotice(false);
+                  }}
+                  placeholder={bi('Dükkân adı...', 'Shop name...')}
+                  className="w-full rounded-md border border-white/15 bg-[#0A0F16] px-2 py-1 text-[10px] font-bold text-slate-100 focus:border-amber-400 focus:outline-none"
+                />
+                <div className="flex items-center justify-between gap-1">
+                  <div className="flex items-center gap-1 shrink-0">
+                    {PAUSE_SIGN_COLORS.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        aria-label={c.id}
+                        onClick={() => {
+                          setColorDraft(c.id);
+                          setSavedNotice(false);
+                        }}
+                        className={`w-4 h-4 rounded-full border transition-transform cursor-pointer ${
+                          colorDraft === c.id
+                            ? 'border-white scale-110'
+                            : 'border-white/20 opacity-65 hover:opacity-100'
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cleaned =
+                        nameDraft.trim().slice(0, 22) ||
+                        (lang === 'en' ? 'Arcade Mobile' : 'Pasaj GSM');
+                      setNameDraft(cleaned);
+                      onRenameShop(cleaned, colorDraft);
+                      setSavedNotice(true);
+                    }}
+                    className="rounded-md bg-amber-500/20 border border-amber-400/50 px-2 py-0.5 text-[9px] font-extrabold text-amber-200 hover:bg-amber-500/30 cursor-pointer shrink-0"
+                  >
+                    {bi('Kaydet', 'Save')}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="inline-flex items-center gap-0.5 rounded-md border border-white/12 bg-[#0F151E] p-0.5 shrink-0">
+          <div className="grid grid-cols-2 gap-1 pt-1 border-t border-white/8">
             <button
               type="button"
-              onClick={() => setLang('tr')}
-              className={`rounded px-1.5 py-0.5 text-[9.5px] font-extrabold cursor-pointer ${
-                lang === 'tr' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
-              }`}
+              onClick={onRestart}
+              className="inline-flex items-center justify-center gap-1 rounded-lg border border-white/10 bg-[#202B3A] px-1.5 py-1.5 text-[9.5px] font-semibold text-slate-200 hover:bg-[#2A374A] transition-colors whitespace-nowrap cursor-pointer truncate"
             >
-              TR
+              <RotateCcw className="w-3 h-3 text-slate-400 shrink-0" />
+              <span className="truncate">{bi('Sıfırla', 'Restart')}</span>
             </button>
+
             <button
               type="button"
-              onClick={() => setLang('en')}
-              className={`rounded px-1.5 py-0.5 text-[9.5px] font-extrabold cursor-pointer ${
-                lang === 'en' ? 'bg-amber-500 text-slate-950' : 'text-slate-300'
-              }`}
+              onClick={onTitle}
+              className="inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#131B26] px-1.5 py-1.5 text-[9.5px] font-semibold text-slate-300 hover:text-slate-100 transition-colors whitespace-nowrap cursor-pointer truncate"
             >
-              EN
+              {bi('Ana Menü', 'Title')}
             </button>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onResume}
-          className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-extrabold text-slate-950 hover:bg-amber-400 transition-colors whitespace-nowrap cursor-pointer"
-        >
-          <Play className="w-3.5 h-3.5 fill-slate-950" />
-          <span>{bi('Devam Et', 'Resume')}</span>
-        </button>
-
-        {onRenameShop && (
-          <div className="rounded-lg border border-white/10 bg-[#101722] p-2 space-y-1.5">
-            <div className="flex items-center justify-between text-[9.5px] font-bold text-slate-300">
-              <span>{bi('Dükkân Tabelası', 'Shop Signboard')}</span>
-              {savedNotice && (
-                <span className="text-emerald-400 font-extrabold">
-                  {bi('Kaydedildi ✓', 'Saved ✓')}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                maxLength={22}
-                value={nameDraft}
-                onChange={(e) => {
-                  setNameDraft(e.target.value);
-                  setSavedNotice(false);
-                }}
-                placeholder={bi('Dükkân adı...', 'Shop name...')}
-                className="flex-1 min-w-0 rounded-md border border-white/15 bg-[#0A0F16] px-2 py-1 text-[10.5px] font-bold text-slate-100 focus:border-amber-400 focus:outline-none"
-              />
-              <div className="flex items-center gap-1 shrink-0">
-                {PAUSE_SIGN_COLORS.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    aria-label={c.id}
-                    onClick={() => {
-                      setColorDraft(c.id);
-                      setSavedNotice(false);
-                    }}
-                    className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
-                      colorDraft === c.id
-                        ? 'border-white scale-110'
-                        : 'border-white/20 opacity-65 hover:opacity-100'
-                    }`}
-                    style={{ backgroundColor: c.hex }}
-                  />
-                ))}
-              </div>
+        {/* RIGHT COLUMN: All Tools & Settings (2-Column Grid, Zero Scroll) */}
+        <div className="col-span-7 border-l border-white/8 pl-2.5 flex flex-col justify-center min-w-0">
+          <div className="grid grid-cols-2 gap-1.5">
+            {onOpenLegacy && (
               <button
                 type="button"
-                onClick={() => {
-                  const cleaned =
-                    nameDraft.trim().slice(0, 22) ||
-                    (lang === 'en' ? 'Arcade Mobile' : 'Pasaj GSM');
-                  setNameDraft(cleaned);
-                  onRenameShop(cleaned, colorDraft);
-                  setSavedNotice(true);
-                }}
-                className="rounded-md bg-amber-500/20 border border-amber-400/50 px-2 py-1 text-[9.5px] font-extrabold text-amber-200 hover:bg-amber-500/30 cursor-pointer shrink-0"
+                onClick={onOpenLegacy}
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/45 bg-amber-500/14 px-2 py-1.5 text-[10px] font-extrabold text-amber-200 hover:bg-amber-500/22 transition-colors whitespace-nowrap cursor-pointer truncate"
               >
-                {bi('Kaydet', 'Save')}
+                <Crown className="w-3 h-3 text-amber-400 shrink-0" />
+                <span className="truncate">{bi('Pasaj Hatıraları', 'Legacy Album')}</span>
               </button>
-            </div>
-          </div>
-        )}
+            )}
 
-        <div className="grid grid-cols-2 gap-1.5">
-          {onOpenLegacy && (
-            <button
-              type="button"
-              onClick={onOpenLegacy}
-              className="inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/45 bg-amber-500/14 px-2 py-1.5 text-[10px] font-extrabold text-amber-200 hover:bg-amber-500/22 transition-colors whitespace-nowrap cursor-pointer truncate"
-            >
-              <Crown className="w-3 h-3 text-amber-400 shrink-0" />
-              <span className="truncate">{bi('Pasaj Hatıraları', 'Legacy Album')}</span>
-            </button>
-          )}
+            {onReplayTour && (
+              <button
+                type="button"
+                onClick={onReplayTour}
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-sky-400/40 bg-sky-500/12 px-2 py-1.5 text-[10px] font-extrabold text-sky-200 hover:bg-sky-500/20 transition-colors whitespace-nowrap cursor-pointer truncate"
+              >
+                <Compass className="w-3 h-3 text-sky-300 shrink-0" />
+                <span className="truncate">{bi('Nasıl Oynanır?', 'How to Play')}</span>
+              </button>
+            )}
 
-          {onReplayTour && (
-            <button
-              type="button"
-              onClick={onReplayTour}
-              className="inline-flex items-center justify-center gap-1 rounded-lg border border-sky-400/40 bg-sky-500/12 px-2 py-1.5 text-[10px] font-extrabold text-sky-200 hover:bg-sky-500/20 transition-colors whitespace-nowrap cursor-pointer truncate"
-            >
-              <Compass className="w-3 h-3 text-sky-300 shrink-0" />
-              <span className="truncate">{bi('Nasıl Oynanır?', 'How to Play')}</span>
-            </button>
-          )}
+            {onOpenNewspaper && (
+              <button
+                type="button"
+                onClick={onOpenNewspaper}
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/12 px-2 py-1.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/20 transition-colors whitespace-nowrap cursor-pointer truncate"
+              >
+                <Newspaper className="w-3 h-3 text-amber-300 shrink-0" />
+                <span className="truncate">{bi('Pasaj Postası', 'Daily Gazette')}</span>
+              </button>
+            )}
 
-          {onOpenNewspaper && (
-            <button
-              type="button"
-              onClick={onOpenNewspaper}
-              className="inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/12 px-2 py-1.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/20 transition-colors whitespace-nowrap cursor-pointer truncate"
-            >
-              <Newspaper className="w-3 h-3 text-amber-300 shrink-0" />
-              <span className="truncate">{bi('Pasaj Postası', 'Daily Gazette')}</span>
-            </button>
-          )}
+            {onOpenAnalytics && (
+              <button
+                type="button"
+                onClick={onOpenAnalytics}
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2 py-1.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/20 transition-colors whitespace-nowrap cursor-pointer truncate"
+              >
+                <BarChart3 className="w-3 h-3 text-emerald-400 shrink-0" />
+                <span className="truncate">{bi('İstatistikler', 'Analytics')}</span>
+              </button>
+            )}
 
-          {onOpenAnalytics && (
-            <button
-              type="button"
-              onClick={onOpenAnalytics}
-              className="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2 py-1.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/20 transition-colors whitespace-nowrap cursor-pointer truncate"
-            >
-              <BarChart3 className="w-3 h-3 text-emerald-400 shrink-0" />
-              <span className="truncate">{bi('İstatistikler', 'Analytics')}</span>
-            </button>
-          )}
-
-          {onToggleMute && (
-            <button
-              type="button"
-              onClick={onToggleMute}
-              className="inline-flex items-center justify-center gap-1 rounded-lg border border-white/15 bg-[#1B2432] px-2 py-1.5 text-[10px] font-bold text-slate-200 hover:bg-[#243042] transition-colors whitespace-nowrap cursor-pointer truncate"
-            >
-              {muted ? (
-                <VolumeX className="w-3 h-3 text-rose-400 shrink-0" />
-              ) : (
-                <Volume2 className="w-3 h-3 text-emerald-400 shrink-0" />
-              )}
-              <span className="truncate">
-                {muted
-                  ? bi('Ses: Kapalı', 'Sound: Off')
-                  : bi('Ses: Açık', 'Sound: On')}
-              </span>
-            </button>
-          )}
-
-          {onOpenCompliance && (
-            <button
-              type="button"
-              onClick={onOpenCompliance}
-              className="inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/12 px-2 py-1.5 text-[10px] font-bold text-sky-200 hover:bg-sky-500/20 transition-colors whitespace-nowrap cursor-pointer truncate"
-            >
-              <ShieldCheck className="w-3 h-3 text-sky-400 shrink-0" />
-              <span className="truncate">{bi('Ayarlar & Gizlilik', 'Settings & Privacy')}</span>
-            </button>
-          )}
-
-          {onOpenRemoveAds && (
-            <button
-              type="button"
-              onClick={onOpenRemoveAds}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[10px] font-extrabold transition-colors whitespace-nowrap cursor-pointer truncate col-span-2 ${
-                adsRemoved
-                  ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/22'
-                  : 'border-amber-400/55 bg-amber-500/18 text-amber-200 hover:bg-amber-500/26'
-              }`}
-            >
-              {adsRemoved ? (
-                <Crown className="w-3 h-3 text-emerald-300 shrink-0" />
-              ) : (
-                <Ban className="w-3 h-3 text-amber-300 shrink-0" />
-              )}
-              <span className="truncate">
-                {adsRemoved
-                  ? bi('Reklamsız Oyna Aktif ✓', 'Remove Ads Active ✓')
-                  : bi('Reklamsız Oyna · Tüm Reklamları Kaldır', 'Remove Ads · Play Ad-Free')}
-              </span>
-            </button>
-          )}
-
-          {onOpenWhatsNew && (
-            <button
-              type="button"
-              onClick={onOpenWhatsNew}
-              className="inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2 py-1.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/20 transition-colors whitespace-nowrap cursor-pointer truncate col-span-2"
-            >
-              <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
-              <span className="truncate tabular-nums">
-                {bi(
-                  `Neler Yeni? · v${STORE_RELEASE_META.versionName}`,
-                  `What's New? · v${STORE_RELEASE_META.versionName}`
+            {onToggleMute && (
+              <button
+                type="button"
+                onClick={onToggleMute}
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-white/15 bg-[#1B2432] px-2 py-1.5 text-[10px] font-bold text-slate-200 hover:bg-[#243042] transition-colors whitespace-nowrap cursor-pointer truncate"
+              >
+                {muted ? (
+                  <VolumeX className="w-3 h-3 text-rose-400 shrink-0" />
+                ) : (
+                  <Volume2 className="w-3 h-3 text-emerald-400 shrink-0" />
                 )}
-              </span>
-            </button>
-          )}
+                <span className="truncate">
+                  {muted
+                    ? bi('Ses: Kapalı', 'Sound: Off')
+                    : bi('Ses: Açık', 'Sound: On')}
+                </span>
+              </button>
+            )}
 
-          <button
-            type="button"
-            onClick={onRestart}
-            className="inline-flex items-center justify-center gap-1 rounded-lg border border-white/10 bg-[#202B3A] px-2 py-1.5 text-[10px] font-semibold text-slate-200 hover:bg-[#2A374A] transition-colors whitespace-nowrap cursor-pointer truncate"
-          >
-            <RotateCcw className="w-3 h-3 text-slate-400 shrink-0" />
-            <span className="truncate">{bi('Sıfırdan Başla', 'Restart Career')}</span>
-          </button>
+            {onOpenCompliance && (
+              <button
+                type="button"
+                onClick={onOpenCompliance}
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-sky-500/35 bg-sky-500/12 px-2 py-1.5 text-[10px] font-bold text-sky-200 hover:bg-sky-500/20 transition-colors whitespace-nowrap cursor-pointer truncate"
+              >
+                <ShieldCheck className="w-3 h-3 text-sky-400 shrink-0" />
+                <span className="truncate">{bi('Ayarlar & Gizlilik', 'Settings & Privacy')}</span>
+              </button>
+            )}
 
-          <button
-            type="button"
-            onClick={onTitle}
-            className="inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#131B26] px-2 py-1.5 text-[10px] font-semibold text-slate-300 hover:text-slate-100 transition-colors whitespace-nowrap cursor-pointer truncate"
-          >
-            {bi('Ana Menü', 'Title Screen')}
-          </button>
+            {onOpenRemoveAds && (
+              <button
+                type="button"
+                onClick={onOpenRemoveAds}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[10px] font-extrabold transition-colors whitespace-nowrap cursor-pointer truncate col-span-2 ${
+                  adsRemoved
+                    ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/22'
+                    : 'border-amber-400/55 bg-amber-500/18 text-amber-200 hover:bg-amber-500/26'
+                }`}
+              >
+                {adsRemoved ? (
+                  <Crown className="w-3 h-3 text-emerald-300 shrink-0" />
+                ) : (
+                  <Ban className="w-3 h-3 text-amber-300 shrink-0" />
+                )}
+                <span className="truncate">
+                  {adsRemoved
+                    ? bi('Reklamsız Oyna Aktif ✓', 'Remove Ads Active ✓')
+                    : bi('Reklamsız Oyna · Reklamları Kaldır', 'Remove Ads · Play Ad-Free')}
+                </span>
+              </button>
+            )}
+
+            {onOpenCloudSave && (
+              <button
+                type="button"
+                onClick={onOpenCloudSave}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-2 py-1.5 text-[10px] font-extrabold transition-colors whitespace-nowrap cursor-pointer truncate col-span-2 ${
+                  cloudConnected
+                    ? 'border-sky-400/50 bg-sky-500/16 text-sky-200 hover:bg-sky-500/24'
+                    : 'border-white/14 bg-[#182231] text-slate-200 hover:bg-[#212F44] hover:border-sky-400/40'
+                }`}
+              >
+                <Cloud className="w-3 h-3 text-sky-300 shrink-0" />
+                <span className="truncate">
+                  {cloudConnected
+                    ? bi('Bulut Kayıt Bağlı ✓ · Yedekle / Yükle', 'Cloud Save Active ✓ · Backup / Restore')
+                    : bi('Bulut Kayıt & Otomatik Yedekleme', 'Cloud Save & Auto Backup')}
+                </span>
+              </button>
+            )}
+
+            {onOpenWhatsNew && (
+              <button
+                type="button"
+                onClick={onOpenWhatsNew}
+                className="inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2 py-1.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/20 transition-colors whitespace-nowrap cursor-pointer truncate col-span-2"
+              >
+                <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
+                <span className="truncate tabular-nums">
+                  {bi(
+                    `Neler Yeni? · v${STORE_RELEASE_META.versionName}`,
+                    `What's New? · v${STORE_RELEASE_META.versionName}`
+                  )}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -344,6 +380,7 @@ interface DaySummaryModalProps {
   shop: ShopState;
   adsRemoved?: boolean;
   onOpenRemoveAds?: () => void;
+  onTakeEmergencyLoan?: () => void;
   onClaimAdBonus?: (bonusCash: number) => void;
   onNextDay: () => void;
 }
@@ -353,6 +390,7 @@ export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
   shop,
   adsRemoved = false,
   onOpenRemoveAds,
+  onTakeEmergencyLoan,
   onClaimAdBonus,
   onNextDay,
 }) => {
@@ -372,7 +410,9 @@ export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
     stats.wholesaleSpend +
     stats.repairSpend +
     stats.rentCost +
+    (stats.utilityBillsCost ?? 0) +
     stats.staffWages +
+    (stats.repairAccidentCost ?? 0) +
     (stats.posCommission ?? 0) +
     (stats.loanPayments ?? 0) +
     (stats.taxPaid ?? 0) +
@@ -450,15 +490,15 @@ export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
           </div>
         </div>
 
-        {/* 2-Column Compact Body (Stacks Cleanly on Portrait Mobile) */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-12 gap-1.5 py-1.5 overflow-y-auto sm:overflow-hidden pasaj-scroll overscroll-contain touch-pan-y">
+        {/* 2-Column Compact Landscape Body (Zero Scroll) */}
+        <div className="flex-1 min-h-0 grid grid-cols-12 gap-1.5 py-1.5 overflow-hidden">
           {/* Left: Ledger */}
-          <div className="sm:col-span-7 rounded-lg border border-white/8 bg-[#121822] p-2 flex flex-col justify-between sm:overflow-hidden">
+          <div className="col-span-7 rounded-lg border border-white/8 bg-[#121822] p-1.5 sm:p-2 flex flex-col justify-between overflow-hidden">
             <div>
               <div className="text-[10px] font-bold text-slate-300 mb-1">
                 {bi('Günlük Kasa Defteri', 'Daily Cash Ledger')}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-2.5 gap-y-0.5 text-[9.5px] sm:text-[10px] tabular-nums">
+              <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[9.5px] sm:text-[10px] tabular-nums">
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-slate-400 truncate">
                     {bi(`Satış (${stats.phonesSold})`, `Sales (${stats.phonesSold})`)}
@@ -546,6 +586,26 @@ export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
                     -{formatTRY(stats.rentCost)}
                   </span>
                 </div>
+                {(stats.utilityBillsCost ?? 0) > 0 && (
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-slate-400 truncate">
+                      {bi('Elektrik & İnternet', 'Power & Internet')}
+                    </span>
+                    <span className="font-mono text-rose-400 shrink-0">
+                      -{formatTRY(stats.utilityBillsCost ?? 0)}
+                    </span>
+                  </div>
+                )}
+                {(stats.repairAccidentCost ?? 0) > 0 && (
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-slate-400 truncate">
+                      {bi('Tamir Tazminatı', 'Repair Damage')}
+                    </span>
+                    <span className="font-mono text-rose-400 shrink-0">
+                      -{formatTRY(stats.repairAccidentCost ?? 0)}
+                    </span>
+                  </div>
+                )}
                 {stats.questRewards > 0 && (
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-slate-400 truncate">
@@ -616,7 +676,7 @@ export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
           </div>
 
           {/* Right: Career Records + Mini Chart on taller screens */}
-          <div className="sm:col-span-5 rounded-lg border border-white/8 bg-[#121822] p-2 flex flex-col justify-between sm:overflow-hidden">
+          <div className="col-span-5 rounded-lg border border-white/8 bg-[#121822] p-1.5 sm:p-2 flex flex-col justify-between overflow-hidden">
             <div>
               <div className="flex items-center justify-between mb-1">
                 <span className="text-[10px] font-bold text-slate-300">
@@ -761,8 +821,44 @@ export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
           const isPassiveDouble = passiveMatchBonus >= revenueBonus && passiveMatchBonus > 0;
           const adBonusCash = isPassiveDouble ? passiveMatchBonus : revenueBonus;
           const showAdBonusBtn = Boolean(onClaimAdBonus && (totalRevenue > 0 || passiveIncomeToday > 0));
+          const showEmergencyLoan = Boolean(
+            onTakeEmergencyLoan &&
+              (shop.activeLoans?.length ?? 0) < 3 &&
+              (shop.cash < 5000 || (netToday < 0 && shop.cash < 10000))
+          );
+          const emergencyOffer = showEmergencyLoan
+            ? getEmergencyArtisanLoanOffer(shop.shopTier)
+            : null;
+          const emergencyTerms = emergencyOffer
+            ? getEffectiveLoanTerms(
+                emergencyOffer.principal,
+                emergencyOffer.interestRate,
+                emergencyOffer.termDays,
+                shop.staff,
+                shop.staffLevels
+              )
+            : null;
           return (
             <div className="shrink-0 flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 pt-1.5 border-t border-white/8">
+              {showEmergencyLoan && emergencyOffer && emergencyTerms && (
+                <button
+                  type="button"
+                  onClick={onTakeEmergencyLoan}
+                  title={bi(
+                    `Geri ödeme: ${emergencyOffer.termDays} gün × ${formatTRY(emergencyTerms.dailyPayment)} (Toplam ${formatTRY(emergencyTerms.totalRepay)})`,
+                    `Repayment: ${emergencyOffer.termDays}d × ${formatTRY(emergencyTerms.dailyPayment)} (Total ${formatTRY(emergencyTerms.totalRepay)})`
+                  )}
+                  className="inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/45 bg-amber-500/15 px-2 py-1.5 text-[10px] font-extrabold text-amber-200 hover:bg-amber-500/25 cursor-pointer whitespace-nowrap tabular-nums"
+                >
+                  <Landmark className="w-3 h-3 text-amber-300 shrink-0" />
+                  <span>
+                    {bi(
+                      `Esnaf Kredisi +${formatTRY(emergencyTerms.effectivePrincipal)}`,
+                      `Artisan Loan +${formatTRY(emergencyTerms.effectivePrincipal)}`
+                    )}
+                  </span>
+                </button>
+              )}
               {showAdBonusBtn && (
                 <button
                   type="button"
@@ -980,119 +1076,119 @@ export const EndModal: React.FC<EndModalProps> = ({
           )}
         </div>
 
-        {/* Scrollable Commemorative Legacy Showcase */}
-        <div className="flex-1 min-h-0 overflow-y-auto pasaj-scroll p-2.5 space-y-2">
+        {/* Zero-Scroll Landscape Legacy Showcase */}
+        <div className="flex-1 min-h-0 overflow-hidden p-2 space-y-1.5 flex flex-col justify-between">
           {/* Endless Era Celebration Banner */}
-          <div className="rounded-lg border border-amber-400/25 bg-amber-500/8 px-2.5 py-1.5 flex items-start gap-2">
+          <div className="shrink-0 rounded-lg border border-amber-400/25 bg-amber-500/8 px-2 py-1 flex items-start gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
-            <p className="text-[10.5px] text-slate-200 leading-snug">
+            <p className="text-[9.5px] sm:text-[10px] text-slate-200 leading-tight line-clamp-2">
               {mode === 'VICTORY'
                 ? bi(
-                    `Tebrikler Usta! ${state.day}. günde ${formatTRY(VICTORY_CASH_GOAL)} kasa ve ${VICTORY_REPUTATION_GOAL}★ itibar barajını aşarak dükkanını Pasaj’ın efsanesi yaptın. Bu bir son değil — seviye sınırı olmadan sonsuza dek büyüyebilir veya Prestij ile yeni bir çağ başlatabilirsin!`,
-                    `Legendary Milestone! By Day ${state.day} you surpassed ${formatTRY(VICTORY_CASH_GOAL)} cash and ${VICTORY_REPUTATION_GOAL}★ reputation. This isn’t the end — keep expanding infinitely or start a Prestige Era with permanent perks!`
+                    `Tebrikler Usta! ${state.day}. günde ${formatTRY(VICTORY_CASH_GOAL)} kasa ve ${VICTORY_REPUTATION_GOAL}★ itibar barajını aşarak dükkanını Pasaj’ın efsanesi yaptın. Sonsuza dek büyüyebilir veya Prestij ile yeni bir çağ başlatabilirsin!`,
+                    `Legendary Milestone! By Day ${state.day} you surpassed ${formatTRY(VICTORY_CASH_GOAL)} cash and ${VICTORY_REPUTATION_GOAL}★ reputation. Keep expanding infinitely or start a Prestige Era!`
                   )
                 : bi(
-                    `${state.day} gündür pasajda iz bırakıyorsun! GSM Simulator sonu olmayan, sürekli büyüyen bir esnaf kariyeridir — dilediğin kadar seviye atla, koleksiyonunu tamamla ve Prestij dönemleriyle efsaneni büyüt.`,
+                    `${state.day} gündür pasajda iz bırakıyorsun! GSM Simulator sonu olmayan, sürekli büyüyen bir esnaf kariyeridir — seviye atla, koleksiyonunu tamamla ve Prestij dönemleriyle efsaneni büyüt.`,
                     `You’ve been building your legacy for ${state.day} days! GSM Simulator is an endless merchant career — level up infinitely, complete your museum, and ascend through Prestige eras.`
                   )}
             </p>
           </div>
 
           {/* 4 Key Performance Pillars */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 tabular-nums">
+          <div className="shrink-0 grid grid-cols-4 gap-1.5 tabular-nums">
             {/* 1. Toplam Kazanç */}
-            <div className="rounded-lg border border-emerald-400/30 bg-[#101A22] p-2 space-y-0.5">
-              <div className="inline-flex items-center gap-1 text-[9.5px] font-bold text-emerald-300">
-                <TrendingUp className="w-3 h-3" />
-                <span>{bi('Toplam Kazanç', 'Total Earnings')}</span>
+            <div className="rounded-lg border border-emerald-400/30 bg-[#101A22] p-1.5 space-y-0.5">
+              <div className="inline-flex items-center gap-1 text-[9px] font-bold text-emerald-300 truncate max-w-full">
+                <TrendingUp className="w-2.5 h-2.5 shrink-0" />
+                <span className="truncate">{bi('Toplam Kazanç', 'Earnings')}</span>
               </div>
-              <div className="font-mono text-xs font-black text-emerald-400 leading-tight truncate">
+              <div className="font-mono text-[11px] font-black text-emerald-400 leading-tight truncate">
                 {formatTRY(state.totalProfitEarned)}
               </div>
-              <div className="text-[9px] text-slate-400 truncate">
+              <div className="text-[8.5px] text-slate-400 truncate">
                 {bi('Kasa:', 'Cash:')} {formatTRY(state.cash)}
               </div>
             </div>
 
             {/* 2. Toplam Satış */}
-            <div className="rounded-lg border border-sky-400/30 bg-[#101824] p-2 space-y-0.5">
-              <div className="inline-flex items-center gap-1 text-[9.5px] font-bold text-sky-300">
-                <Trophy className="w-3 h-3" />
-                <span>{bi('Toplam Satış', 'Total Sales')}</span>
+            <div className="rounded-lg border border-sky-400/30 bg-[#101824] p-1.5 space-y-0.5">
+              <div className="inline-flex items-center gap-1 text-[9px] font-bold text-sky-300 truncate max-w-full">
+                <Trophy className="w-2.5 h-2.5 shrink-0" />
+                <span className="truncate">{bi('Toplam Satış', 'Sales')}</span>
               </div>
-              <div className="font-mono text-xs font-black text-slate-50 leading-tight">
+              <div className="font-mono text-[11px] font-black text-slate-50 leading-tight truncate">
                 {state.totalPhonesSold}{' '}
-                <span className="text-[9px] font-bold text-sky-300">
+                <span className="text-[8.5px] font-bold text-sky-300">
                   {bi('Cihaz', 'Phones')}
                 </span>
               </div>
-              <div className="text-[9px] text-slate-400 truncate">
-                {state.totalPhonesRepaired} {bi('tamir', 'repairs')} · {state.totalAccessoriesSold}{' '}
-                {bi('aksesuar', 'acc.')}
+              <div className="text-[8.5px] text-slate-400 truncate">
+                {state.totalPhonesRepaired} {bi('tamir', 'fix')} · {state.totalAccessoriesSold}{' '}
+                {bi('aks.', 'acc.')}
               </div>
             </div>
 
             {/* 3. Dükkan Prestiji */}
-            <div className="rounded-lg border border-amber-400/35 bg-[#1A1812] p-2 space-y-0.5">
-              <div className="inline-flex items-center gap-1 text-[9.5px] font-bold text-amber-300">
-                <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                <span>{bi('Dükkan Prestiji', 'Shop Prestige')}</span>
+            <div className="rounded-lg border border-amber-400/35 bg-[#1A1812] p-1.5 space-y-0.5">
+              <div className="inline-flex items-center gap-1 text-[9px] font-bold text-amber-300 truncate max-w-full">
+                <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400 shrink-0" />
+                <span className="truncate">{bi('Prestij', 'Prestige')}</span>
               </div>
-              <div className="font-mono text-xs font-black text-amber-300 leading-tight">
+              <div className="font-mono text-[11px] font-black text-amber-300 leading-tight truncate">
                 {prestigeScore}{' '}
-                <span className="text-[9px] font-bold text-amber-200/80">
+                <span className="text-[8.5px] font-bold text-amber-200/80">
                   {bi('Puan', 'Pts')}
                 </span>
               </div>
-              <div className="text-[9px] text-slate-400 truncate">
-                {state.reputation.toFixed(1)}★ · {bi(`Kademe ${state.shopTier}/6`, `Tier ${state.shopTier}/6`)}
+              <div className="text-[8.5px] text-slate-400 truncate">
+                {state.reputation.toFixed(1)}★ · {bi(`K${state.shopTier}/6`, `T${state.shopTier}/6`)}
               </div>
             </div>
 
             {/* 4. En İyi Pazarlık Başarısı */}
-            <div className="rounded-lg border border-rose-400/30 bg-[#1C141A] p-2 space-y-0.5">
-              <div className="inline-flex items-center gap-1 text-[9.5px] font-bold text-rose-300">
-                <Gavel className="w-3 h-3" />
-                <span>{bi('En İyi Pazarlık', 'Best Bargain')}</span>
+            <div className="rounded-lg border border-rose-400/30 bg-[#1C141A] p-1.5 space-y-0.5">
+              <div className="inline-flex items-center gap-1 text-[9px] font-bold text-rose-300 truncate max-w-full">
+                <Gavel className="w-2.5 h-2.5 shrink-0" />
+                <span className="truncate">{bi('En İyi Kar', 'Best Deal')}</span>
               </div>
-              <div className="font-mono text-xs font-black text-rose-300 leading-tight truncate">
+              <div className="font-mono text-[11px] font-black text-rose-300 leading-tight truncate">
                 +{formatTRY(state.bestSingleDealProfit)}
               </div>
-              <div className="inline-flex items-center gap-1 text-[9px] text-slate-400">
-                <Flame className="w-2.5 h-2.5 text-amber-400" />
-                <span>
-                  {bi(`En uzun seri: ${state.bestDealStreak}x`, `Best streak: ${state.bestDealStreak}x`)}
+              <div className="inline-flex items-center gap-0.5 text-[8.5px] text-slate-400 truncate">
+                <Flame className="w-2.5 h-2.5 text-amber-400 shrink-0" />
+                <span className="truncate">
+                  {bi(`Seri: ${state.bestDealStreak}x`, `Streak: ${state.bestDealStreak}x`)}
                 </span>
               </div>
             </div>
           </div>
 
           {/* 5. Nostalji Müze Koleksiyon Durumu */}
-          <div className="rounded-xl border border-white/10 bg-[#0E1520] p-3 space-y-2">
+          <div className="shrink-0 rounded-lg border border-white/10 bg-[#0E1520] p-2 space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-200">
-                <Landmark className="w-4 h-4 text-amber-400" />
-                <span>{bi('Nostalji Müze Koleksiyon Durumu', 'Nostalgia Museum Collection')}</span>
+              <div className="inline-flex items-center gap-1.5 text-[10.5px] font-extrabold text-amber-200">
+                <Landmark className="w-3.5 h-3.5 text-amber-400" />
+                <span>{bi('Nostalji Müze Koleksiyonu', 'Nostalgia Museum Collection')}</span>
               </div>
-              <span className="font-mono text-xs font-extrabold text-amber-300 tabular-nums">
+              <span className="font-mono text-[10.5px] font-extrabold text-amber-300 tabular-nums">
                 {museumOwnedCount} / {museumTotalCount} (%{museumPct})
               </span>
             </div>
 
-            <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+            <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-amber-500 via-amber-300 to-emerald-400 transition-all duration-300"
                 style={{ width: `${museumPct}%` }}
               />
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1">
               {MUSEUM_ITEMS.map((item) => {
                 const owned = state.museumItems.includes(item.id);
                 return (
                   <span
                     key={item.id}
-                    className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                    className={`rounded border px-1.5 py-0.5 text-[9px] font-bold ${
                       owned
                         ? 'border-amber-400/45 bg-amber-500/15 text-amber-200'
                         : 'border-white/8 bg-white/4 text-slate-500'
@@ -1107,24 +1203,24 @@ export const EndModal: React.FC<EndModalProps> = ({
           </div>
 
           {/* Mini Additional Highlights Row */}
-          <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
-            <div className="rounded-lg border border-white/8 bg-[#121A26] py-1.5 px-2">
-              <div className="text-[9.5px] text-slate-400">{bi('Geçen Süre', 'Days Active')}</div>
-              <div className="font-mono text-xs font-extrabold text-slate-100">
-                {state.day} {bi('Gün', 'Days')}
-              </div>
+          <div className="shrink-0 grid grid-cols-3 gap-1.5 text-center tabular-nums">
+            <div className="rounded-lg border border-white/8 bg-[#121A26] py-1 px-2 flex items-center justify-between">
+              <span className="text-[9px] text-slate-400">{bi('Süre', 'Days')}</span>
+              <span className="font-mono text-[10.5px] font-extrabold text-slate-100">
+                {state.day} {bi('Gün', 'd')}
+              </span>
             </div>
-            <div className="rounded-lg border border-white/8 bg-[#121A26] py-1.5 px-2">
-              <div className="text-[9.5px] text-slate-400">{bi('İkram Edilen Çay', 'Teas Served')}</div>
-              <div className="font-mono text-xs font-extrabold text-amber-300">
+            <div className="rounded-lg border border-white/8 bg-[#121A26] py-1 px-2 flex items-center justify-between">
+              <span className="text-[9px] text-slate-400">{bi('Çay', 'Teas')}</span>
+              <span className="font-mono text-[10.5px] font-extrabold text-amber-300">
                 {state.totalTeasServed}
-              </div>
+              </span>
             </div>
-            <div className="rounded-lg border border-white/8 bg-[#121A26] py-1.5 px-2">
-              <div className="text-[9.5px] text-slate-400">{bi('Şube Ağı', 'Branches')}</div>
-              <div className="font-mono text-xs font-extrabold text-emerald-300">
-                {state.branches.length} {bi('Şube', 'Active')}
-              </div>
+            <div className="rounded-lg border border-white/8 bg-[#121A26] py-1 px-2 flex items-center justify-between">
+              <span className="text-[9px] text-slate-400">{bi('Şube', 'Branches')}</span>
+              <span className="font-mono text-[10.5px] font-extrabold text-emerald-300">
+                {state.branches.length}
+              </span>
             </div>
           </div>
         </div>

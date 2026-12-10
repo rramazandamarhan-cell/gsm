@@ -220,7 +220,7 @@ export const ShopTourOverlay: React.FC<ShopTourOverlayProps> = ({
 
   // Compute smart viewport-clamped tooltip card position
   const cardWidth = Math.min(285, viewport.w - 20);
-  const approxCardHeight = 205;
+  const approxCardHeight = 168;
   let cardLeft = Math.round((viewport.w - cardWidth) / 2);
   let cardTop = Math.max(12, Math.round((viewport.h - approxCardHeight) / 2));
 
@@ -292,7 +292,7 @@ export const ShopTourOverlay: React.FC<ShopTourOverlayProps> = ({
 
       {/* Floating Tour Card */}
       <div
-        className="fixed z-10 max-h-[calc(100dvh-24px)] overflow-y-auto pasaj-scroll rounded-xl border border-amber-400/50 bg-[#151E2B] p-2.5 shadow-[0_18px_40px_rgba(0,0,0,0.85)] transition-all duration-200 flex flex-col gap-1.5"
+        className="fixed z-10 max-h-[calc(100dvh-16px)] overflow-hidden rounded-xl border border-amber-400/50 bg-[#151E2B] p-2.5 shadow-[0_18px_40px_rgba(0,0,0,0.85)] transition-all duration-200 flex flex-col gap-1.5"
         style={{
           width: cardWidth,
           left: cardLeft,

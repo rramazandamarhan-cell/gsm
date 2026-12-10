@@ -45,6 +45,7 @@ interface MiniRepairModalProps {
   upgrades?: UpgradeId[];
   partQuality?: PartQualityTier;
   isExpressJob?: boolean;
+  repairSpeedMultiplier?: number;
   onSuccess: (
     masterCrafted: boolean,
     quality?: RepairQuality,
@@ -87,6 +88,7 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
   upgrades = [],
   partQuality = 'OEM_PULLED',
   isExpressJob = false,
+  repairSpeedMultiplier = 1,
   onSuccess,
   onCancel,
 }) => {
@@ -141,16 +143,27 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
     (hasUltrasonic ? 1.4 : 0) +
     (hasMicroscope ? 2.4 : 0) +
     (hasCleanRoom ? 1.8 : 0);
+  const hasWorkshopSpeedBoost = repairSpeedMultiplier > 1.01;
   const baseGreenHalf = Math.max(4.5, 11 - difficultyScore * 0.65);
-  const greenHalf = Math.min(20, baseGreenHalf + (isExApprentice ? 2.2 : 0) + equipBonusHalf);
+  const greenHalf = Math.min(
+    22,
+    baseGreenHalf +
+      (isExApprentice ? 2.2 : 0) +
+      equipBonusHalf +
+      (hasWorkshopSpeedBoost ? 1.5 : 0)
+  );
   const amberHalf = Math.min(35, greenHalf + 11.5);
   const calMin = Math.max(12, 50 - greenHalf);
   const calMax = Math.min(88, 50 + greenHalf);
   const stdMin = Math.max(6, 50 - amberHalf);
   const stdMax = Math.min(94, 50 + amberHalf);
   const needleSpeed = Math.max(
-    2.4,
-    Math.min(5.6, 3.15 + difficultyScore * 0.24 - (hasMicroscope ? 0.55 : 0))
+    2.2,
+    Math.min(
+      5.6,
+      (3.15 + difficultyScore * 0.24 - (hasMicroscope ? 0.55 : 0)) /
+        (hasWorkshopSpeedBoost ? 1.08 : 1)
+    )
   );
   const difficultyLabel =
     difficultyScore >= 8
@@ -232,24 +245,26 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
 
   useEffect(() => {
     if (!isHoldStep || !isHolding) return;
-    const inc = (isExApprentice ? 12 : 8) + (hasLaser ? 3 : 0);
+    const baseInc = (isExApprentice ? 12 : 8) + (hasLaser ? 3 : 0);
+    const inc = Math.max(1, Math.round(baseInc * Math.max(1, repairSpeedMultiplier)));
     const interval = window.setInterval(() => {
       soundFX.playHeatTick();
       setHoldProgress((prev) => Math.min(100, prev + inc));
     }, 80);
     return () => window.clearInterval(interval);
-  }, [isHoldStep, isHolding, isExApprentice, hasLaser]);
+  }, [isHoldStep, isHolding, isExApprentice, hasLaser, repairSpeedMultiplier]);
 
   useEffect(() => {
     if (!isHoldStep || holdProgress < 100) return;
     setIsHolding(false);
     soundFX.playScanOk();
+    const delayMs = Math.round(260 / Math.max(1, repairSpeedMultiplier));
     const timer = window.setTimeout(() => {
       setHoldProgress(0);
       setStep((s) => (s < 4 ? ((s + 1) as 1 | 2 | 3 | 4 | 5) : s));
-    }, 260);
+    }, delayMs);
     return () => window.clearTimeout(timer);
-  }, [isHoldStep, holdProgress]);
+  }, [isHoldStep, holdProgress, repairSpeedMultiplier]);
 
   // Step 4 oscillating needle (scales with shopLevel, prestige & phone tier)
   useEffect(() => {
@@ -406,6 +421,11 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
               {isExApprentice && (
                 <span className="text-emerald-300 hidden sm:inline">
                   · {bi('Eski Çırak Hızı', 'Apprentice Speed')}
+                </span>
+              )}
+              {hasWorkshopSpeedBoost && (
+                <span className="text-violet-300 hidden sm:inline">
+                  · ⚡ {bi('+%15 Usta Atölye', '+15% Master Set')}
                 </span>
               )}
             </div>

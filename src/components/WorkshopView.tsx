@@ -40,6 +40,7 @@ import {
   getMultiRepairCost,
   getNeighborBorrowPartCost,
   getQuickRepairExpressFee,
+  getRepairAccidentRiskChance,
   getRepairCostWithStock,
   getScrapSaleValue,
   getShowcaseCapacity,
@@ -106,7 +107,7 @@ interface WorkshopViewProps {
   onUnlockInventoryPhone?: (phoneUid: string) => void;
   spareParts?: Record<SparePartId, number>;
   prestigePerks?: PrestigePerkId[];
-  onBuySparePart?: (partId: SparePartId, qty: 1 | 5) => void;
+  onBuySparePart?: (partId: SparePartId, qty: 1 | 5, expressDelivery?: boolean) => void;
   onBorrowNeighborPart?: (partId: SparePartId) => void;
   neighborPartsBorrowedToday?: number;
   onQuickRepairDefects: (
@@ -405,49 +406,51 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
     <div className="flex-1 h-full min-h-0 grid grid-cols-12 gap-1.5 [@media(min-height:560px)]:gap-2 p-1.5 [@media(min-height:560px)]:p-2 overflow-hidden bg-[#0F141B]">
       {/* LEFT INVENTORY PANEL — STRICT ZERO-SCROLL 4-SLOT PAGINATED LIST */}
       <aside className="col-span-4 lg:col-span-3 flex flex-col h-full min-h-0 rounded-xl border border-white/10 bg-[#151D28] p-1.5 [@media(min-height:560px)]:p-2 overflow-hidden">
-        <div className="shrink-0 flex items-center justify-between gap-1 pb-1 border-b border-white/8">
-          <div className="min-w-0">
+        <div className="shrink-0 flex flex-col gap-1 pb-1 border-b border-white/8">
+          <div className="flex items-center justify-between gap-1">
             <div className="text-responsive font-bold text-slate-100 truncate">
               {bi('Stok & Vitrin', 'Stock & Shelf')} ({inventory.length})
             </div>
-            <div className="text-responsive-sm font-mono text-slate-400">
+            <button
+              type="button"
+              onClick={onBackToCounter}
+              className="shrink-0 rounded-md border border-white/15 bg-[#1E2836] px-1.5 py-0.5 text-responsive-sm font-bold text-slate-100 hover:bg-[#28364A] whitespace-nowrap cursor-pointer"
+            >
+              ← {bi('Tezgah', 'Counter')}
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-1">
+            <div className="text-responsive-sm font-mono text-slate-400 truncate">
               {bi('Vitrin', 'Shelf')}:{' '}
               <strong className="text-amber-300">
                 {listedCount}/{maxShowcase}
               </strong>
             </div>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            {onOpenComplaintArchive && (
-              <button
-                type="button"
-                onClick={onOpenComplaintArchive}
-                title={bi('Müşteri Şikayet Dosyası & Garanti Arşivi', 'Customer Complaint File & Warranties')}
-                className="inline-flex items-center gap-1 rounded-md border border-rose-400/35 bg-rose-500/15 px-1.5 py-0.5 text-responsive-sm font-bold text-rose-200 hover:bg-rose-500/25 whitespace-nowrap cursor-pointer"
-              >
-                <FolderOpen className="w-2.5 h-2.5 shrink-0" />
-                <span>{bi('Dosya', 'File')}</span>
-                {complaintCount > 0 && (
-                  <span className="font-mono text-amber-300">{complaintCount}</span>
-                )}
-              </button>
-            )}
-            {showcaseUpgradeLevel < SHOWCASE_UPGRADE_MAX_LEVEL && (
-              <button
-                type="button"
-                onClick={onGoToUpgrades}
-                className="rounded-md border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 text-responsive-sm font-bold text-amber-300 hover:bg-amber-500/25 whitespace-nowrap cursor-pointer"
-              >
-                {bi('Raf +', 'Rack +')}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onBackToCounter}
-              className="rounded-md border border-white/15 bg-[#1E2836] px-1.5 py-0.5 text-responsive-sm font-bold text-slate-100 hover:bg-[#28364A] whitespace-nowrap cursor-pointer"
-            >
-              ← {bi('Tezgah', 'Counter')}
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {onOpenComplaintArchive && (
+                <button
+                  type="button"
+                  onClick={onOpenComplaintArchive}
+                  title={bi('Müşteri Şikayet Dosyası & Garanti Arşivi', 'Customer Complaint File & Warranties')}
+                  className="inline-flex items-center gap-0.5 rounded-md border border-rose-400/35 bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold text-rose-200 hover:bg-rose-500/25 whitespace-nowrap cursor-pointer"
+                >
+                  <FolderOpen className="w-2.5 h-2.5 shrink-0" />
+                  <span>{bi('Dosya', 'File')}</span>
+                  {complaintCount > 0 && (
+                    <span className="font-mono text-amber-300">{complaintCount}</span>
+                  )}
+                </button>
+              )}
+              {showcaseUpgradeLevel < SHOWCASE_UPGRADE_MAX_LEVEL && (
+                <button
+                  type="button"
+                  onClick={onGoToUpgrades}
+                  className="rounded-md border border-amber-400/35 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold text-amber-300 hover:bg-amber-500/25 whitespace-nowrap cursor-pointer"
+                >
+                  {bi('Raf +', 'Rack +')}
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -547,12 +550,12 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
           const filterTabs = (
             showTicketsTab
               ? [
-                  { id: 'ALL' as const, label: `${bi('Tümü', 'All')} (${inventory.length})` },
-                  { id: 'REPAIR' as const, label: `${bi('Tamir', 'Fix')} (${repairNeededCount})` },
-                  { id: 'LISTED' as const, label: `${bi('Vitrin', 'Shelf')} (${listedCount})` },
+                  { id: 'ALL' as const, label: `${bi('Tümü', 'All')} ${inventory.length}` },
+                  { id: 'REPAIR' as const, label: `${bi('Tamir', 'Fix')} ${repairNeededCount}` },
+                  { id: 'LISTED' as const, label: `${bi('Vitrin', 'Shelf')} ${listedCount}` },
                   {
                     id: 'TICKETS' as const,
-                    label: `${bi('Emanet', 'Tickets')} (${activeTickets.length})`,
+                    label: `${bi('Emanet', 'Tkt')} ${activeTickets.length}`,
                   },
                 ]
               : [
@@ -563,7 +566,7 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
           );
           return (
             <div
-              className={`shrink-0 grid gap-1 pt-1 ${
+              className={`shrink-0 grid gap-0.5 pt-1 ${
                 showTicketsTab ? 'grid-cols-4' : 'grid-cols-3'
               }`}
             >
@@ -575,7 +578,7 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
                     setListFilter(f.id);
                     setInvPage(0);
                   }}
-                  className={`rounded-md py-0.5 [@media(min-height:540px)]:py-1 text-[8.5px] sm:text-[9px] font-extrabold transition-colors cursor-pointer touch-manipulation truncate px-0.5 ${
+                  className={`rounded-md py-0.5 [@media(min-height:540px)]:py-1 text-[8px] sm:text-[9px] font-extrabold transition-colors cursor-pointer touch-manipulation truncate px-0.5 tabular-nums ${
                     listFilter === f.id
                       ? f.id === 'TICKETS'
                         ? 'bg-sky-500/20 text-sky-200 border border-sky-400/50'
@@ -766,7 +769,7 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
 
       {/* RIGHT WORKBENCH — EITHER EMANET TICKET BENCH OR INVENTORY WORKBENCH */}
       {isTicketMode ? (
-        <section className="col-span-8 lg:col-span-9 grid grid-cols-12 gap-2 h-full min-h-0 overflow-hidden">
+        <section className="col-span-8 lg:col-span-9 grid grid-cols-12 gap-1.5 [@media(min-height:560px)]:gap-2 h-full min-h-0 overflow-hidden">
           {!selectedTicket ? (
             <div className="col-span-12 rounded-xl border border-white/10 bg-[#151D28] flex flex-col items-center justify-center p-4 text-center gap-2">
               <Ticket className="w-8 h-8 text-sky-400/60" />
@@ -866,7 +869,7 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
                   </div>
                 </div>
 
-                <div className="col-span-6 flex flex-col justify-between h-full min-h-0 rounded-xl border border-white/10 bg-[#151D28] p-2.5 gap-2 overflow-hidden">
+                <div className="col-span-6 flex flex-col justify-between h-full min-h-0 rounded-xl border border-white/10 bg-[#151D28] p-2 [@media(min-height:560px)]:p-2.5 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
                   <div className="space-y-2">
                     <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-100">
                       <Ticket className="w-4 h-4 text-sky-400" />
@@ -984,7 +987,7 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
           })()}
         </section>
       ) : !selected ? (
-        <section className="col-span-8 lg:col-span-9 rounded-xl border border-white/10 bg-[#151D28] flex flex-col items-center justify-center p-4 text-center">
+        <section className="col-span-8 lg:col-span-9 flex rounded-xl border border-white/10 bg-[#151D28] flex-col items-center justify-center p-4 text-center">
           <Wrench className="w-7 h-7 text-slate-600 mb-2" />
           <div className="text-xs font-bold text-slate-300">
             {bi('Envanterinde cihaz yok — Emanet sekmesinden müşteri fişlerini onarabilirsin.', 'No stock phones — switch to Tickets tab to repair customer drop-offs.')}
@@ -1266,8 +1269,53 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
                         inHouseCost > 0 ? inHouseCost : stockCalc.baseCost
                       );
                       const quickTotalCost = inHouseCost + expressFee;
+                      const miniRiskPct = Math.round(
+                        getRepairAccidentRiskChance({
+                          isQuickRepair: false,
+                          missingPartsCount: stockCalc.missingStockCount,
+                          partQuality: selectedPartQuality,
+                          upgrades,
+                          legacyPath,
+                        }) * 100
+                      );
+                      const quickRiskPct = Math.round(
+                        getRepairAccidentRiskChance({
+                          isQuickRepair: true,
+                          missingPartsCount: stockCalc.missingStockCount,
+                          partQuality: selectedPartQuality,
+                          upgrades,
+                          legacyPath,
+                        }) * 100
+                      );
                       return (
                         <>
+                          {(stockCalc.missingStockCount > 0 || quickRiskPct > 0) && (
+                            <div
+                              className={`col-span-2 rounded-md border px-1.5 py-0.5 text-[8.5px] font-bold flex items-center justify-between gap-1 ${
+                                stockCalc.missingStockCount > 0
+                                  ? 'border-rose-400/35 bg-rose-500/12 text-rose-200'
+                                  : 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+                              }`}
+                            >
+                              <span className="truncate">
+                                {stockCalc.missingStockCount > 0
+                                  ? bi(
+                                      `⚠ ${stockCalc.missingStockCount} parça stokta yok (Hasar riski!)`,
+                                      `⚠ ${stockCalc.missingStockCount} part missing (Damage risk!)`
+                                    )
+                                  : bi(
+                                      '✓ Parçalar stokta · Mini Tamir %0 risk',
+                                      '✓ Parts stocked · Mini Fix 0% risk'
+                                    )}
+                              </span>
+                              <span className="font-mono shrink-0">
+                                {bi(
+                                  `Mini %${miniRiskPct} · Hızlı %${quickRiskPct}`,
+                                  `Mini ${miniRiskPct}% · Quick ${quickRiskPct}%`
+                                )}
+                              </span>
+                            </div>
+                          )}
                           <button
                             type="button"
                             disabled={cash < inHouseCost}
@@ -1324,13 +1372,15 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
                           selectedPartQuality
                         )
                       }
-                      className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-amber-500 py-1.5 text-responsive font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-35 cursor-pointer whitespace-nowrap"
+                      className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-amber-500 py-1.5 px-1.5 text-responsive font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-35 cursor-pointer min-w-0"
                     >
-                      <Wrench className="w-3 h-3" />
-                      {bi(
-                        `Dış Servise Gönder (${formatTRY(outsourceCost)})`,
-                        `Outsource Repair (${formatTRY(outsourceCost)})`
-                      )}
+                      <Wrench className="w-3 h-3 shrink-0" />
+                      <span className="truncate">
+                        {bi(
+                          `Dış Servis (${formatTRY(outsourceCost)})`,
+                          `Outsource (${formatTRY(outsourceCost)})`
+                        )}
+                      </span>
                     </button>
                   )}
 
@@ -1344,13 +1394,15 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
                           repairableDefects
                         )
                       }
-                      className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg border border-sky-400/35 bg-sky-500/15 py-1 text-responsive-sm font-bold text-sky-200 hover:bg-sky-500/25 disabled:opacity-35 cursor-pointer whitespace-nowrap"
+                      className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg border border-sky-400/35 bg-sky-500/15 py-1 px-1.5 text-responsive-sm font-bold text-sky-200 hover:bg-sky-500/25 disabled:opacity-35 cursor-pointer min-w-0"
                     >
-                      <UserCog className="w-3 h-3" />
-                      {bi(
-                        `Hasan Usta (${masterSpecs.turnsPerJob} tur · ${formatTRY(masterCost)})`,
-                        `Master Hasan (${masterSpecs.turnsPerJob} turns · ${formatTRY(masterCost)})`
-                      )}
+                      <UserCog className="w-3 h-3 shrink-0" />
+                      <span className="truncate">
+                        {bi(
+                          `Hasan Usta (${masterSpecs.turnsPerJob}t · ${formatTRY(masterCost)})`,
+                          `Master Hasan (${masterSpecs.turnsPerJob}t · ${formatTRY(masterCost)})`
+                        )}
+                      </span>
                     </button>
                   )}
 
@@ -1371,20 +1423,20 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
                         ? bi('Ekran', 'Screen')
                         : missingPart === 'battery'
                         ? bi('Pil', 'Battery')
-                        : bi('Anakart Kiti', 'Board Kit');
+                        : bi('Anakart', 'Board');
                     const leftToday = Math.max(0, 3 - neighborPartsBorrowedToday);
                     return (
                       <button
                         type="button"
                         disabled={leftToday <= 0 || cash < borrowCost}
                         onClick={() => onBorrowNeighborPart(missingPart)}
-                        className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/12 py-1 px-1.5 text-[9.5px] font-bold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-35 cursor-pointer whitespace-nowrap tabular-nums"
+                        className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/12 py-1 px-1.5 text-[9.5px] font-bold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-35 cursor-pointer min-w-0 tabular-nums"
                       >
                         <Handshake className="w-3 h-3 text-emerald-300 shrink-0" />
-                        <span>
+                        <span className="truncate">
                           {bi(
-                            `Komşudan ${partName} Ödünç Al (${formatTRY(borrowCost)} · ${leftToday}/3)`,
-                            `Borrow ${partName} from Neighbor (${formatTRY(borrowCost)} · ${leftToday}/3)`
+                            `Komşudan ${partName} (${formatTRY(borrowCost)} · ${leftToday}/3)`,
+                            `Borrow ${partName} (${formatTRY(borrowCost)} · ${leftToday}/3)`
                           )}
                         </span>
                       </button>
@@ -1407,14 +1459,14 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
                 Boolean(staffJob)
               }
               onClick={() => onAddBoxKit(selected.uid)}
-              className="inline-flex flex-col items-center justify-center rounded-lg border border-white/10 bg-[#0E141D] py-1 px-1 text-slate-200 hover:bg-[#192332] disabled:opacity-35 cursor-pointer leading-tight min-w-0"
+              className="inline-flex flex-col items-center justify-center rounded-lg border border-white/10 bg-[#0E141D] py-1 px-0.5 text-slate-200 hover:bg-[#192332] disabled:opacity-35 cursor-pointer leading-tight min-w-0"
             >
-              <span className="inline-flex items-center gap-0.5 text-[9px] font-bold whitespace-nowrap">
-                <PackagePlus className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
-                <span>{selected.hasBoxAndCharger ? bi('Kutu ✓', 'Box ✓') : bi('Kutu Set', 'Box Kit')}</span>
+              <span className="inline-flex items-center gap-0.5 text-[8.5px] sm:text-[9px] font-bold max-w-full">
+                <PackagePlus className="w-2.5 h-2.5 text-emerald-400 shrink-0 hidden sm:block" />
+                <span className="truncate">{selected.hasBoxAndCharger ? bi('Kutu ✓', 'Box ✓') : bi('Kutu', 'Box')}</span>
               </span>
               {!selected.hasBoxAndCharger && (
-                <span className="font-mono text-[9px] font-extrabold text-emerald-300 whitespace-nowrap">
+                <span className="font-mono text-[8.5px] sm:text-[9px] font-extrabold text-emerald-300 truncate max-w-full">
                   {formatTRY(BOX_KIT_COST)}
                 </span>
               )}
@@ -1434,18 +1486,18 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
                 'Hoparlör ızgarası temizliği + kırılmaz cam + kılıf bakımı: "Sıfır Ayarında" etiketiyle +%10 vitrin değeri!',
                 'Speaker mesh cleaning + glass + chassis refresh: "Like-New" tag with +10% showcase value!'
               )}
-              className="inline-flex flex-col items-center justify-center rounded-lg border border-cyan-400/30 bg-cyan-500/10 py-1 px-1 text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-35 cursor-pointer leading-tight min-w-0"
+              className="inline-flex flex-col items-center justify-center rounded-lg border border-cyan-400/30 bg-cyan-500/10 py-1 px-0.5 text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-35 cursor-pointer leading-tight min-w-0"
             >
-              <span className="inline-flex items-center gap-0.5 text-[9px] font-bold whitespace-nowrap">
-                <Sparkles className="w-2.5 h-2.5 text-cyan-300 shrink-0" />
-                <span>
+              <span className="inline-flex items-center gap-0.5 text-[8.5px] sm:text-[9px] font-bold max-w-full">
+                <Sparkles className="w-2.5 h-2.5 text-cyan-300 shrink-0 hidden sm:block" />
+                <span className="truncate">
                   {selected.cosmeticRefurbished
-                    ? bi('Sıfır Ayarı ✓', 'Like-New ✓')
-                    : bi('Kozmetik +%10', 'Detail +10%')}
+                    ? bi('Kozmetik ✓', 'Detail ✓')
+                    : bi('Kozmetik', 'Detail')}
                 </span>
               </span>
               {!selected.cosmeticRefurbished && !selected.isBrandNew && (
-                <span className="font-mono text-[9px] font-extrabold text-cyan-300 whitespace-nowrap">
+                <span className="font-mono text-[8.5px] sm:text-[9px] font-extrabold text-cyan-300 truncate max-w-full">
                   {formatTRY(COSMETIC_DETAIL_COST)}
                 </span>
               )}
@@ -1455,17 +1507,17 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
               type="button"
               disabled={Boolean(staffJob) || Boolean(selected.isConsigned)}
               onClick={() => onScrapSellPhone(selected.uid)}
-              className="inline-flex flex-col items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 py-1 px-1 text-rose-200 hover:bg-rose-500/20 disabled:opacity-35 cursor-pointer leading-tight min-w-0"
+              className="inline-flex flex-col items-center justify-center rounded-lg border border-rose-500/30 bg-rose-500/10 py-1 px-0.5 text-rose-200 hover:bg-rose-500/20 disabled:opacity-35 cursor-pointer leading-tight min-w-0"
             >
-              <span className="inline-flex items-center gap-0.5 text-[9px] font-bold whitespace-nowrap">
-                <Banknote className="w-2.5 h-2.5 shrink-0" />
-                <span>
+              <span className="inline-flex items-center gap-0.5 text-[8.5px] sm:text-[9px] font-bold max-w-full">
+                <Banknote className="w-2.5 h-2.5 shrink-0 hidden sm:block" />
+                <span className="truncate">
                   {selected.isConsigned
-                    ? bi('Emanet', 'Consigned')
-                    : bi('Hurda Sat', 'Sell Scrap')}
+                    ? bi('Emanet', 'Held')
+                    : bi('Hurda', 'Scrap')}
                 </span>
               </span>
-              <span className="font-mono text-[9px] font-extrabold text-rose-300 whitespace-nowrap">
+              <span className="font-mono text-[8.5px] sm:text-[9px] font-extrabold text-rose-300 truncate max-w-full">
                 {selected.isConsigned
                   ? bi('Korumalı', 'Locked')
                   : `+${formatTRY(scrapValue)}`}

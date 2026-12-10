@@ -37,6 +37,7 @@ interface ShopDecorLayerProps {
   teaServedOnCounter?: boolean;
   teaBoilerFreshActive?: boolean;
   shopSpirit?: NegotiationTone;
+  vipStoreThemeEnabled?: boolean;
 }
 
 const TIER_GLOW_BY_TIER: Record<ShopTier, string> = {
@@ -47,6 +48,8 @@ const TIER_GLOW_BY_TIER: Record<ShopTier, string> = {
   5: 'rgba(167,139,250,0.15)',
   6: 'rgba(245,158,11,0.20)',
 };
+
+
 
 const SteamingTeaGlassSVG: React.FC<{ size?: 'sm' | 'md'; delay?: number }> = ({
   size = 'md',
@@ -129,6 +132,7 @@ export const ShopDecorLayer: React.FC<ShopDecorLayerProps> = ({
   teaServedOnCounter = false,
   teaBoilerFreshActive = false,
   shopSpirit = 'friendly',
+  vipStoreThemeEnabled = false,
 }) => {
   const tierInfo = SHOP_TIERS[shopTier];
   const hasSign = activeDecorations.includes('vintage_sign');
@@ -185,79 +189,69 @@ export const ShopDecorLayer: React.FC<ShopDecorLayerProps> = ({
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden select-none">
-      {/* Vivid Shop Interior Backdrop */}
+      {/* Live Tier-Specific Illustrated Shop Interior Backdrop */}
       <img
         src={tierInfo.backdropPath}
         alt=""
         aria-hidden="true"
         referrerPolicy="no-referrer"
-        className="absolute inset-0 h-full w-full object-cover opacity-[0.44] transition-all duration-500"
+        className="absolute inset-0 h-full w-full object-cover opacity-[0.44] transition-opacity duration-500"
       />
 
-      {/* Balanced Atmospheric Readability Scrim */}
+      {/* Atmospheric Readability Scrim + Tier Ambient Glow */}
       <div
         className="absolute inset-0 transition-all duration-500"
         style={{
-          background: `radial-gradient(circle at 50% 10%, ${TIER_GLOW_BY_TIER[shopTier]} 0%, rgba(12,17,24,0.68) 72%)`,
+          background: `radial-gradient(circle at 50% 10%, ${TIER_GLOW_BY_TIER[shopTier]} 0%, rgba(12,17,24,0.72) 68%)`,
         }}
       />
 
-      {/* SHOP SPIRIT ATMOSPHERIC TINT (Friendly / Professional / Firm) */}
+      {/* Ambient Shop Spirit Tint */}
       <div
-        className={`absolute inset-0 bg-gradient-to-br transition-colors duration-500 ${spiritAmbientClass}`}
+        className={`absolute inset-0 bg-gradient-to-tr opacity-75 transition-all duration-500 ${spiritAmbientClass}`}
       />
 
-      {/* RADIO AMBIENT WARM GLOW WHEN PLAYING */}
+      {/* Radio Station Atmospheric Mood */}
       {radioPlaying && (
         <motion.div
-          animate={{ opacity: [0.06, 0.14, 0.06] }}
-          transition={{ repeat: Infinity, duration: 2.2 }}
+          animate={{ opacity: [0.35, 0.72, 0.35] }}
+          transition={{ repeat: Infinity, duration: 3.4 }}
           className={`absolute inset-0 ${
             radioStation === 'ARABESK'
-              ? 'bg-gradient-to-tr from-amber-600/20 via-transparent to-orange-500/10'
-              : 'bg-gradient-to-tr from-fuchsia-500/16 via-transparent to-sky-400/14'
+              ? 'bg-gradient-to-tr from-amber-600/18 via-transparent to-rose-500/10'
+              : 'bg-gradient-to-tr from-fuchsia-600/16 via-transparent to-cyan-500/12'
           }`}
         />
       )}
 
-      {/* MID-DAY RANDOM STORE EVENT ATMOSPHERIC FX */}
+      {/* MID-DAY RANDOM STORE EVENT ATMOSPHERE */}
       {activeEventVisual === 'power_surge' && (
         <motion.div
-          animate={{ opacity: [0.05, 0.35, 0.08, 0.42, 0.06] }}
-          transition={{ repeat: Infinity, duration: 1.6 }}
-          className="absolute inset-0 bg-amber-950/60"
+          animate={{ opacity: [0.05, 0.35, 0.08, 0.45, 0.05] }}
+          transition={{ repeat: Infinity, duration: 2.2 }}
+          className="absolute inset-0 bg-amber-400/20"
         />
       )}
       {activeEventVisual === 'rain' && (
         <div
-          className="absolute inset-0 opacity-25"
+          className="absolute inset-0 opacity-22"
           style={{
             backgroundImage:
-              'repeating-linear-gradient(115deg, rgba(125,211,252,0.4) 0px, rgba(125,211,252,0.4) 1px, transparent 1px, transparent 18px)',
+              'repeating-linear-gradient(115deg, rgba(148,163,184,0.45) 0px, rgba(148,163,184,0.45) 1px, transparent 1px, transparent 18px)',
           }}
         />
       )}
-      {activeEventVisual === 'music' && (
-        <motion.div
-          animate={{ opacity: [0.1, 0.24, 0.1] }}
-          transition={{ repeat: Infinity, duration: 1.2 }}
-          className="absolute inset-0 bg-gradient-to-t from-orange-500/18 via-transparent to-transparent"
-        />
-      )}
-      {activeEventVisual === 'livestream' && (
-        <motion.div
-          animate={{ opacity: [0.12, 0.25, 0.12] }}
-          transition={{ repeat: Infinity, duration: 1.8 }}
-          className="absolute inset-0 bg-gradient-to-tr from-rose-500/12 via-transparent to-sky-400/16"
-        />
-      )}
       {activeEventVisual === 'tea_aroma' && (
-        <div className="absolute inset-0 bg-gradient-to-t from-amber-500/14 via-transparent to-emerald-400/8" />
+        <motion.div
+          animate={{ opacity: [0.2, 0.45, 0.2] }}
+          transition={{ repeat: Infinity, duration: 2.8 }}
+          className="absolute inset-0 bg-gradient-to-t from-amber-500/16 via-transparent to-transparent"
+        />
       )}
       {activeEventVisual === 'coin_jam' && (
         <motion.div
-          animate={{ opacity: [0.06, 0.18, 0.06] }}
-          transition={{ repeat: Infinity, duration: 1.1 }}
+          animate={{ opacity: [0.15, 0.38, 0.15] }}
+          transition={{ repeat: Infinity, duration: 1.8 }}
           className="absolute inset-0 bg-gradient-to-t from-amber-500/16 via-transparent to-rose-500/10"
         />
       )}
@@ -278,13 +272,21 @@ export const ShopDecorLayer: React.FC<ShopDecorLayerProps> = ({
         <div className="absolute inset-0 bg-gradient-to-tr from-emerald-500/12 via-transparent to-amber-400/12" />
       )}
 
-      {/* DECORATION: Architectural LED Showcase Frame */}
-      {hasLed && (
+      {/* DECORATION: Architectural LED Showcase Frame OR Exclusive Patron Gold VIP Trim */}
+      {vipStoreThemeEnabled ? (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="absolute inset-2 rounded-2xl border border-amber-400/35 shadow-[inset_0_0_45px_rgba(245,158,11,0.16)]"
+          className="absolute inset-1.5 rounded-2xl border-2 border-amber-300/55 shadow-[inset_0_0_52px_rgba(245,158,11,0.22),0_0_24px_rgba(245,158,11,0.18)]"
         />
+      ) : (
+        hasLed && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="absolute inset-2 rounded-2xl border border-amber-400/35 shadow-[inset_0_0_45px_rgba(245,158,11,0.16)]"
+          />
+        )
       )}
 
       {/* DECORATION: Luxury VIP Lounge Ambient Halo */}
@@ -318,40 +320,50 @@ export const ShopDecorLayer: React.FC<ShopDecorLayerProps> = ({
         </motion.div>
       )}
 
-      {/* CUSTOM SHOP SIGNBOARD (Always visible once named, upgraded with Vintage Enamel frame) */}
-      {(hasSign || Boolean(shopName?.trim())) && (() => {
+      {/* CUSTOM SHOP SIGNBOARD (Always visible once named, upgraded with Vintage Enamel or Patron Gold VIP frame) */}
+      {(hasSign || Boolean(shopName?.trim()) || vipStoreThemeEnabled) && (() => {
         const signTitle = (shopName?.trim() || 'PASAJ GSM').toUpperCase();
-        const colorStyle =
-          shopSignColor === 'sky'
-            ? {
-                border: 'border-sky-400/55 bg-[#0C1928]/88',
-                text: 'text-sky-300',
-                shadow: 'shadow-[0_0_20px_rgba(56,189,248,0.28)]',
-              }
-            : shopSignColor === 'emerald'
-            ? {
-                border: 'border-emerald-400/55 bg-[#0B201A]/88',
-                text: 'text-emerald-300',
-                shadow: 'shadow-[0_0_20px_rgba(52,211,153,0.28)]',
-              }
-            : shopSignColor === 'rose'
-            ? {
-                border: 'border-rose-400/55 bg-[#230E16]/88',
-                text: 'text-rose-300',
-                shadow: 'shadow-[0_0_20px_rgba(251,113,133,0.28)]',
-              }
-            : {
-                border: 'border-amber-400/55 bg-[#1B1610]/88',
-                text: 'text-amber-300',
-                shadow: 'shadow-[0_0_20px_rgba(245,158,11,0.28)]',
-              };
+        const colorStyle = vipStoreThemeEnabled
+          ? {
+              border: 'border-amber-300/80 bg-gradient-to-r from-[#2A1D0B]/95 via-[#1C1408]/95 to-[#2A1D0B]/95',
+              text: 'text-amber-200',
+              shadow: 'shadow-[0_0_26px_rgba(245,158,11,0.42)]',
+            }
+          : shopSignColor === 'sky'
+          ? {
+              border: 'border-sky-400/55 bg-[#0C1928]/88',
+              text: 'text-sky-300',
+              shadow: 'shadow-[0_0_20px_rgba(56,189,248,0.28)]',
+            }
+          : shopSignColor === 'emerald'
+          ? {
+              border: 'border-emerald-400/55 bg-[#0B201A]/88',
+              text: 'text-emerald-300',
+              shadow: 'shadow-[0_0_20px_rgba(52,211,153,0.28)]',
+            }
+          : shopSignColor === 'rose'
+          ? {
+              border: 'border-rose-400/55 bg-[#230E16]/88',
+              text: 'text-rose-300',
+              shadow: 'shadow-[0_0_20px_rgba(251,113,133,0.28)]',
+            }
+          : {
+              border: 'border-amber-400/55 bg-[#1B1610]/88',
+              text: 'text-amber-300',
+              shadow: 'shadow-[0_0_20px_rgba(245,158,11,0.28)]',
+            };
         return (
           <motion.div
             initial={{ opacity: 0, scale: 0.92 }}
-            animate={{ opacity: hasSign ? 0.92 : 0.78, scale: 1 }}
+            animate={{ opacity: vipStoreThemeEnabled || hasSign ? 0.96 : 0.78, scale: 1 }}
             transition={{ duration: 0.35 }}
-            className={`flex absolute top-8 left-1/2 -translate-x-1/2 items-center gap-2 rounded-lg border px-3 py-0.5 ${colorStyle.border} ${colorStyle.shadow}`}
+            className={`flex absolute top-8 left-1/2 -translate-x-1/2 items-center gap-1.5 rounded-lg border px-3 py-0.5 ${colorStyle.border} ${colorStyle.shadow}`}
           >
+            {vipStoreThemeEnabled && (
+              <span className="rounded bg-amber-400/20 border border-amber-300/60 px-1 py-0.2 font-mono text-[8px] font-black tracking-wider text-amber-200 uppercase">
+                ★ VIP BAYİ
+              </span>
+            )}
             <span
               className={`font-display text-[9px] sm:text-[10.5px] font-extrabold tracking-[0.18em] whitespace-nowrap ${colorStyle.text}`}
             >

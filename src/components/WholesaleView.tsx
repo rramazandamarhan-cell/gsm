@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Crown,
   Flame,
   Handshake,
   Lock,
@@ -30,12 +31,15 @@ import {
   formatTRY,
   getAccessoryWholesaleCost,
   getDistributorWholesalePrice,
+  getEffectiveSparePartPrice,
   getNeighborBorrowPartCost,
   getTotalAccessoryStock,
   getWholesaleCreditUsed,
+  getWholesaleLeadDays,
   getWholesaleTrustDiscountPct,
   hasAccessoryLicense,
   hasBrandNewLicense,
+  hasPatronVipPack,
   hasSparePartsLicense,
   isAccessoryUnlocked,
   isDistributorUnlocked,
@@ -76,7 +80,7 @@ interface WholesaleViewProps {
     expressDelivery: boolean
   ) => void;
   onPayWholesaleTab?: (tabId: string) => void;
-  onBuySparePart?: (partId: SparePartId, qty: 1 | 5) => void;
+  onBuySparePart?: (partId: SparePartId, qty: 1 | 5, expressDelivery?: boolean) => void;
   onBorrowNeighborPart?: (partId: SparePartId) => void;
   onAcceptNeighborConsignment?: () => void;
   onBuyUpgrade: (upgradeId: UpgradeId) => void;
@@ -130,6 +134,8 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
     BRAND_DISTRIBUTORS[0].id
   );
   const [modelPage, setModelPage] = useState(0);
+  const [senetPage, setSenetPage] = useState(0);
+  const [cargoPage, setCargoPage] = useState(0);
 
   const totalAccStock = getTotalAccessoryStock(shop.accessories);
   const totalSpareStock =
@@ -173,23 +179,39 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
     safeModelPage * MODELS_PER_PAGE + MODELS_PER_PAGE
   );
 
+  const senetPerPage = 6;
+  const totalSenetPages = Math.max(1, Math.ceil(creditTabs.length / senetPerPage));
+  const safeSenetPage = Math.min(senetPage, totalSenetPages - 1);
+  const visibleCreditTabs = creditTabs.slice(
+    safeSenetPage * senetPerPage,
+    safeSenetPage * senetPerPage + senetPerPage
+  );
+
+  const cargoPerPage = 6;
+  const totalCargoPages = Math.max(1, Math.ceil(pendingOrders.length / cargoPerPage));
+  const safeCargoPage = Math.min(cargoPage, totalCargoPages - 1);
+  const visibleCargoOrders = pendingOrders.slice(
+    safeCargoPage * cargoPerPage,
+    safeCargoPage * cargoPerPage + cargoPerPage
+  );
+
   return (
     <div className="flex-1 h-full min-h-0 flex flex-col overflow-hidden bg-[#0F141B] p-1.5 [@media(min-height:560px)]:p-2 gap-1.5 [@media(min-height:560px)]:gap-2">
-      {/* COMPACT RESPONSIVE TOOLBAR — ALL 4 TABS + CARGO TOGGLE ALWAYS VISIBLE */}
+      {/* COMPACT LANDSCAPE TOOLBAR — ZERO SCROLL */}
       <div className="shrink-0 flex flex-nowrap items-center justify-between gap-1 rounded-xl border border-white/10 bg-[#151D28] px-1.5 py-1 overflow-hidden">
-        <div className="flex items-center gap-1 min-w-0 overflow-hidden">
+        <div className="flex items-center gap-0.5 md:gap-1 min-w-0 overflow-hidden">
           <button
             type="button"
             onClick={() => setSubTab('ACCESSORIES')}
-            className={`inline-flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] sm:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1 rounded-lg px-1.5 md:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9px] md:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === 'ACCESSORIES'
                 ? 'bg-amber-500 text-slate-950'
                 : 'bg-[#0E141D] text-slate-300 hover:text-white border border-white/10'
             }`}
           >
-            <ShoppingBag className="w-3 h-3 shrink-0" />
+            <ShoppingBag className="hidden md:block w-3 h-3 shrink-0" />
             <span>{bi('Aksesuar', 'Accessories')}</span>
-            <span className="font-mono text-[9px] opacity-80">
+            <span className="font-mono text-[8.5px] opacity-80">
               ({totalAccStock})
             </span>
           </button>
@@ -197,16 +219,16 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
           <button
             type="button"
             onClick={() => setSubTab('BRAND_NEW')}
-            className={`inline-flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] sm:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1 rounded-lg px-1.5 md:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9px] md:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === 'BRAND_NEW'
                 ? 'bg-amber-500 text-slate-950'
                 : 'bg-[#0E141D] text-slate-300 hover:text-white border border-white/10'
             }`}
           >
-            <Sparkles className="w-3 h-3 shrink-0" />
+            <Sparkles className="hidden md:block w-3 h-3 shrink-0" />
             <span>{bi('Sıfır', 'Sealed')}</span>
             {flashActive && (
-              <span className="rounded bg-rose-500 px-1 py-0.2 text-[8.5px] font-extrabold text-white">
+              <span className="rounded bg-rose-500 px-1 py-0.2 text-[8px] font-extrabold text-white">
                 {bi('FLAŞ', 'FLASH')}
               </span>
             )}
@@ -215,16 +237,16 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
           <button
             type="button"
             onClick={() => setSubTab('SPARE_PARTS')}
-            className={`inline-flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] sm:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1 rounded-lg px-1.5 md:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9px] md:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === 'SPARE_PARTS'
                 ? 'bg-emerald-500 text-slate-950'
                 : 'bg-[#0E141D] text-slate-300 hover:text-white border border-white/10'
             }`}
           >
-            <Wrench className="w-3 h-3 shrink-0" />
-            <span>{bi('Yedek Parça', 'Spare Parts')}</span>
+            <Wrench className="hidden md:block w-3 h-3 shrink-0" />
+            <span>{bi('Parça', 'Parts')}</span>
             {sparePartsLicensed ? (
-              <span className="font-mono text-[9px] opacity-80">
+              <span className="font-mono text-[8.5px] opacity-80">
                 ({totalSpareStock})
               </span>
             ) : (
@@ -235,16 +257,16 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
           <button
             type="button"
             onClick={() => setSubTab('NEIGHBOR')}
-            className={`inline-flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] sm:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1 rounded-lg px-1.5 md:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9px] md:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === 'NEIGHBOR'
                 ? 'bg-emerald-400 text-slate-950'
                 : 'bg-[#0E141D] text-slate-300 hover:text-white border border-white/10'
             }`}
           >
-            <Handshake className="w-3 h-3 shrink-0" />
+            <Handshake className="hidden md:block w-3 h-3 shrink-0" />
             <span>{bi('Komşu', 'Neighbor')}</span>
             {shop.neighborConsignmentOffer && !shop.neighborConsignmentOffer.accepted && (
-              <span className="rounded bg-amber-400 px-1 text-[8.5px] font-extrabold text-slate-950">
+              <span className="rounded bg-amber-400 px-1 text-[8px] font-extrabold text-slate-950">
                 1
               </span>
             )}
@@ -253,7 +275,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
           <button
             type="button"
             onClick={() => setSubTab('SENET')}
-            className={`inline-flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] sm:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1 rounded-lg px-1.5 md:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9px] md:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === 'SENET'
                 ? 'bg-emerald-400 text-slate-950'
                 : hasOverdueTab
@@ -261,11 +283,11 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                 : 'bg-[#0E141D] text-slate-300 hover:text-white border border-white/10'
             }`}
           >
-            <Clock className="w-3 h-3 shrink-0" />
+            <Clock className="hidden md:block w-3 h-3 shrink-0" />
             <span>{bi('Senet', 'Credit')}</span>
             {creditTabs.length > 0 && (
               <span
-                className={`font-mono rounded px-1 text-[8.5px] font-extrabold ${
+                className={`font-mono rounded px-1 text-[8px] font-extrabold ${
                   hasOverdueTab
                     ? 'bg-rose-500 text-white'
                     : 'bg-amber-400/25 text-amber-300'
@@ -279,16 +301,16 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
           <button
             type="button"
             onClick={() => setSubTab('CARGO')}
-            className={`inline-flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] sm:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1 rounded-lg px-1.5 md:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9px] md:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               subTab === 'CARGO'
                 ? 'bg-sky-500 text-slate-950'
                 : 'bg-[#0E141D] text-slate-300 hover:text-white border border-white/10'
             }`}
           >
-            <Truck className="w-3 h-3 shrink-0" />
+            <Truck className="hidden md:block w-3 h-3 shrink-0" />
             <span>{bi('Kargo', 'Cargo')}</span>
             {pendingOrders.length > 0 && (
-              <span className="font-mono rounded bg-sky-400/20 px-1 text-[9px] text-sky-300">
+              <span className="font-mono rounded bg-sky-400/20 px-1 text-[8.5px] text-sky-300">
                 {pendingOrders.length}
               </span>
             )}
@@ -296,13 +318,13 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
         </div>
 
         {/* Live USD/TRY Pill + Cargo vs Express Switch + Back */}
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center justify-end gap-1 shrink-0">
           <div
             title={bi(
               'Canlı Dolar Kuru toptan ve vitrin fiyatlarını doğrudan etkiler!',
               'Live USD/TRY rate directly affects wholesale and retail prices!'
             )}
-            className={`hidden md:inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold tabular-nums ${
+            className={`hidden lg:inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold tabular-nums ${
               fxDelta > 0.05
                 ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-300'
                 : fxDelta < -0.05
@@ -317,33 +339,33 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
             <button
               type="button"
               onClick={() => setExpressDelivery(false)}
-              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[9.5px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[8.5px] md:text-[9px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
                 !expressDelivery
                   ? 'bg-sky-500 text-slate-950'
                   : 'text-slate-400 hover:text-slate-100'
               }`}
             >
-              <Clock className="w-2.5 h-2.5" />
-              <span>{bi('Kargo', 'Standard')}</span>
+              <Clock className="hidden md:block w-2.5 h-2.5" />
+              <span>{bi('Kargo', 'Std')}</span>
             </button>
             <button
               type="button"
               onClick={() => setExpressDelivery(true)}
-              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[9.5px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[8.5px] md:text-[9px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
                 expressDelivery
                   ? 'bg-amber-500 text-slate-950'
                   : 'text-slate-400 hover:text-slate-100'
               }`}
             >
-              <Zap className="w-2.5 h-2.5" />
-              {bi('Ekspres', 'Express')}
+              <Zap className="hidden md:block w-2.5 h-2.5" />
+              {bi('Hızlı', 'Fast')}
             </button>
           </div>
 
           <button
             type="button"
             onClick={onBackToCounter}
-            className="rounded-lg border border-white/10 bg-[#1B2432] px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] sm:text-[10px] font-semibold text-slate-200 hover:bg-[#243042] whitespace-nowrap cursor-pointer"
+            className="inline-flex rounded-lg border border-white/10 bg-[#1B2432] px-1.5 py-0.5 [@media(min-height:560px)]:py-1 text-[9px] md:text-[9.5px] font-semibold text-slate-200 hover:bg-[#243042] whitespace-nowrap cursor-pointer"
           >
             ← {bi('Tezgah', 'Counter')}
           </button>
@@ -656,7 +678,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
           )}
 
           {/* Distributor Selector Tabs */}
-          <div className="shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          <div className="shrink-0 grid grid-cols-4 gap-1.5">
             {BRAND_DISTRIBUTORS.map((d) => {
               const loc = getLocalizedDistributor(d.id, lang);
               const unlocked = isDistributorUnlocked(
@@ -717,6 +739,47 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
             </div>
           ) : (
             <div className="flex-1 h-full min-h-0 flex flex-col gap-1.5 overflow-hidden">
+              <div className="shrink-0 flex items-center justify-between gap-2 text-[9.5px] px-1">
+                {(() => {
+                  const swingPct = Math.round(((shop.dailyWholesalePriceMult ?? 1) - 1) * 100);
+                  const fastTickets = shop.fastCargoTickets ?? 0;
+                  const vipActive = hasPatronVipPack(shop.ownedIapPacks);
+                  return (
+                    <>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono font-bold ${
+                            swingPct < 0
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : swingPct > 0
+                              ? 'bg-rose-500/15 text-rose-300'
+                              : 'bg-white/8 text-slate-300'
+                          }`}
+                        >
+                          {bi('Günlük Piyasa', 'Daily Market')}: {swingPct > 0 ? `+${swingPct}%` : `${swingPct}%`}
+                        </span>
+                        {vipActive && (
+                          <span className="inline-flex items-center gap-1 rounded border border-amber-400/45 bg-amber-500/15 px-1.5 py-0.5 font-mono font-extrabold text-amber-200">
+                            <Crown className="w-2.5 h-2.5 text-amber-300" />
+                            {bi('VIP -%8', 'VIP -8%')}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-slate-400 truncate">
+                        {fastTickets > 0
+                          ? bi(
+                              `🎫 ${fastTickets} Hızlı Kargo Bileti (Hızlı teslimat ücretsiz!)`,
+                              `🎫 ${fastTickets} Fast Cargo Tickets (Free express!)`
+                            )
+                          : bi(
+                              'Popüler & amiral modellerde günlük stok limiti + 1-2 gün kargo süresi geçerlidir.',
+                              'Daily stock limits + 1-2d cargo lead time apply on popular models.'
+                            )}
+                      </span>
+                    </>
+                  );
+                })()}
+              </div>
               <div className="flex-1 h-full min-h-0 grid grid-cols-4 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
                 {visibleModels.map((spec) => {
                   const baseWholesale = getDistributorWholesalePrice(
@@ -728,15 +791,23 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                     flashDeal,
                     shop.marketSupplyWave,
                     shop.fxRate,
-                    shop.wholesaleTrustCount ?? 0
+                    shop.wholesaleTrustCount ?? 0,
+                    shop.dailyWholesalePriceMult ?? 1,
+                    shop.ownedIapPacks
                   );
                   const isFlashBrand =
                     flashActive && flashDeal?.brand === spec.brand;
                   const finalWholesale = baseWholesale;
                   const preOrderCost = roundPrice(finalWholesale * 0.92);
-                  const deliveryFee = expressDelivery ? EXPRESS_PHONE_FEE : 0;
+                  const stockLeft = shop.dailyWholesaleStock?.[spec.id] ?? 1;
+                  const isSoldOut = stockLeft <= 0;
+                  const leadDays = getWholesaleLeadDays(spec.tier, false);
+                  const hasFastTicket = (shop.fastCargoTickets ?? 0) > 0;
+                  const deliveryFee =
+                    expressDelivery && !hasFastTicket ? EXPRESS_PHONE_FEE : 0;
                   const totalPay = finalWholesale + deliveryFee;
                   const canBuyOnCredit =
+                    !isSoldOut &&
                     Boolean(onOrderBrandNewPhoneOnCredit) &&
                     !hasOverdueTab &&
                     creditAvailable >= totalPay;
@@ -757,7 +828,9 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                     <div
                       key={spec.id}
                       className={`rounded-xl border p-1.5 [@media(min-height:560px)]:p-2 flex flex-col gap-1 [@media(min-height:560px)]:gap-1.5 min-h-0 overflow-hidden ${
-                        isFlashBrand
+                        isSoldOut
+                          ? 'border-white/8 bg-[#121822] opacity-65'
+                          : isFlashBrand
                           ? 'border-rose-400/50 bg-[#1B1722]'
                           : 'border-white/10 bg-[#151D28]'
                       }`}
@@ -769,26 +842,41 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                             {spec.brand} {spec.model}
                           </div>
                           <div className="text-[9px] text-slate-400">
-                            {spec.storage} · {bi('Sıfır Kutu', 'Sealed Box')}
+                            {spec.storage} · {bi(`${leadDays}g Kargo`, `${leadDays}d Cargo`)}
                           </div>
                         </div>
-                        {isFlashBrand && (
-                          <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-300 shrink-0">
-                            -%{flashDeal?.discountPct}
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span
+                            className={`rounded px-1.5 py-0.5 font-mono text-[8.5px] font-extrabold ${
+                              isSoldOut
+                                ? 'bg-rose-500/20 text-rose-300'
+                                : stockLeft <= 1
+                                ? 'bg-amber-500/20 text-amber-300'
+                                : 'bg-emerald-500/15 text-emerald-300'
+                            }`}
+                          >
+                            {isSoldOut
+                              ? bi('Tükendi', 'Sold Out')
+                              : bi(`Stok ${stockLeft}`, `Qty ${stockLeft}`)}
                           </span>
-                        )}
+                          {isFlashBrand && (
+                            <span className="rounded bg-rose-500/20 px-1 py-0.5 text-[8.5px] font-extrabold text-rose-300">
+                              -%{flashDeal?.discountPct}
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       {/* HERO DUAL VISUAL STAGE: SEALED BOX + ACTUAL PHONE MODEL */}
-                      <div className="flex-1 min-h-0 rounded-xl border border-white/8 bg-[#0D131C] p-2 flex items-center justify-center gap-3 overflow-hidden">
+                      <div className="flex-1 min-h-0 rounded-xl border border-white/8 bg-[#0D131C] p-1.5 flex items-center justify-center gap-2 overflow-hidden">
                         <PhoneBoxArt
                           spec={spec}
-                          className="h-full max-h-28 w-auto"
+                          className="h-full max-h-14 [@media(min-height:540px)]:max-h-24 w-auto"
                         />
                         <PhoneModelThumb
                           spec={spec}
                           showBack
-                          className="h-full max-h-28 w-auto"
+                          className="h-full max-h-14 [@media(min-height:540px)]:max-h-24 w-auto"
                         />
                       </div>
 
@@ -830,7 +918,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                       <div className="shrink-0 grid grid-cols-2 gap-1 tabular-nums">
                         <button
                           type="button"
-                          disabled={shop.cash < totalPay}
+                          disabled={isSoldOut || shop.cash < totalPay}
                           onClick={() =>
                             onOrderBrandNewPhone(
                               spec,
@@ -841,9 +929,14 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                           }
                           className="rounded-lg bg-amber-500 py-1.5 px-1 text-[9.5px] font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-35 transition-colors cursor-pointer whitespace-nowrap truncate"
                         >
-                          {expressDelivery
-                            ? bi(`Peşin · ${formatTRY(totalPay)}`, `Cash · ${formatTRY(totalPay)}`)
-                            : bi(`1g · ${formatTRY(totalPay)}`, `1d · ${formatTRY(totalPay)}`)}
+                          {isSoldOut
+                            ? bi('Stok Yok', 'Sold Out')
+                            : expressDelivery
+                            ? bi(
+                                `${hasFastTicket ? '🎫 ' : ''}Hemen · ${formatTRY(totalPay)}`,
+                                `${hasFastTicket ? '🎫 ' : ''}Now · ${formatTRY(totalPay)}`
+                              )
+                            : bi(`${leadDays}g · ${formatTRY(totalPay)}`, `${leadDays}d · ${formatTRY(totalPay)}`)}
                         </button>
                         {onOrderBrandNewPhoneOnCredit ? (
                           <button
@@ -867,7 +960,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                         ) : (
                           <button
                             type="button"
-                            disabled={shop.cash < preOrderCost}
+                            disabled={isSoldOut || shop.cash < preOrderCost}
                             onClick={() =>
                               onOrderBrandNewPhone(
                                 spec,
@@ -967,81 +1060,114 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
           </div>
         ) : (
         <div className="flex-1 h-full min-h-0 flex flex-col gap-1.5 overflow-hidden">
-          <div className="shrink-0 rounded-xl border border-emerald-400/25 bg-emerald-500/8 px-2.5 py-1 flex items-center justify-between gap-2 text-[10px]">
-            <span className="text-emerald-200 font-semibold truncate">
-              {bi(
-                'Stokta yedek parça bulundurursan Atölye tamirlerinde parça masrafı 0 ₺ olur! 5’li paketlerde %15 toptan avantajı.',
-                'Keep spare parts in stock to repair devices for 0 ₺ part cost! Save 15% on 5-packs.'
-              )}
-            </span>
-            <span className="font-mono text-emerald-300 font-extrabold shrink-0">
-              {bi('Toplam Stok', 'Total Stock')}: {totalSpareStock}
-            </span>
-          </div>
-
-          <div className="flex-1 h-full min-h-0 grid grid-cols-3 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
-            {SPARE_PARTS_CATALOG.map((part) => {
-              const qty = shop.spareParts?.[part.id] ?? 0;
-              return (
-                <div
-                  key={part.id}
-                  className="rounded-xl border border-white/10 bg-[#151D28] p-1.5 [@media(min-height:560px)]:p-2.5 flex flex-col justify-between gap-1 [@media(min-height:560px)]:gap-1.5 min-h-0 overflow-hidden"
-                >
-                  <div className="flex items-start justify-between gap-1.5">
-                    <div className="min-w-0">
-                      <div className="text-[11px] [@media(min-height:560px)]:text-xs font-extrabold text-slate-100 truncate">
-                        {lang === 'en' ? part.nameEn : part.nameTr}
-                      </div>
-                      <div className="text-[9px] text-emerald-300 font-semibold mt-0.5 truncate">
-                        {part.id === 'screen'
-                          ? bi('Çatlak cam & yan sanayi ekran', 'Cracked glass & aftermarket screen')
-                          : part.id === 'battery'
-                          ? bi('Bitik pil & sahte BMS çipi', 'Degraded battery & fake BMS')
-                          : bi('Sıvı teması, kamera & kasa', 'Liquid damage, lens & chassis')}
-                      </div>
-                    </div>
-                    <span className="rounded-lg bg-emerald-500/15 border border-emerald-400/35 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-emerald-300 shrink-0 tabular-nums">
-                      ×{qty}
+          {(() => {
+            const spMult = shop.dailySparePartPriceMult ?? 1;
+            const spSwingPct = Math.round((spMult - 1) * 100);
+            const hasFastTicket = (shop.fastCargoTickets ?? 0) > 0;
+            const courierAdd = expressDelivery ? (hasFastTicket ? 0 : 200) : 0;
+            return (
+              <>
+                <div className="shrink-0 rounded-xl border border-emerald-400/25 bg-emerald-500/8 px-2.5 py-1 flex items-center justify-between gap-2 text-[10px]">
+                  <span className="text-emerald-200 font-semibold truncate">
+                    {bi(
+                      'Stokta parça tutarsan tamir riski %0 olur ve masraf 0 ₺’ye düşer! Standart sipariş 1g kargo, Hızlı Kurye anında gelir.',
+                      'Keep parts in stock for 0% repair risk & 0 ₺ part cost! Standard order takes 1d cargo, Express is instant.'
+                    )}
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold ${
+                        spSwingPct < 0
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : spSwingPct > 0
+                          ? 'bg-rose-500/20 text-rose-300'
+                          : 'bg-white/10 text-slate-300'
+                      }`}
+                    >
+                      {bi('Piyasa', 'Market')}: {spSwingPct > 0 ? `+${spSwingPct}%` : `${spSwingPct}%`}
+                    </span>
+                    <span className="font-mono text-emerald-300 font-extrabold">
+                      {bi('Stok', 'Stock')}: {totalSpareStock}
                     </span>
                   </div>
-
-                  <div className="flex-1 min-h-0 rounded-xl border border-white/8 bg-[#0D131C] p-2 flex flex-col items-center justify-center text-center gap-1 overflow-hidden">
-                    <Wrench className="w-6 h-6 [@media(min-height:560px)]:w-7 [@media(min-height:560px)]:h-7 text-amber-400/90 shrink-0" />
-                    <p className="text-[9.5px] [@media(min-height:560px)]:text-[10px] text-slate-300 leading-snug max-w-[200px] line-clamp-2">
-                      {lang === 'en' ? part.descEn : part.descTr}
-                    </p>
-                  </div>
-
-                  <div className="space-y-1 tabular-nums">
-                    <div className="flex justify-between text-[9.5px] text-slate-400">
-                      <span>{bi('Tekli Toptan', 'Single Unit')}</span>
-                      <span className="font-mono font-bold text-slate-100">
-                        {formatTRY(part.unitCost)}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        disabled={!onBuySparePart || shop.cash < part.unitCost}
-                        onClick={() => onBuySparePart?.(part.id, 1)}
-                        className="rounded-lg border border-amber-400/40 bg-amber-500/15 py-1 text-[9.5px] [@media(min-height:560px)]:text-[10px] font-extrabold text-amber-200 hover:bg-amber-500/25 disabled:opacity-35 cursor-pointer whitespace-nowrap"
-                      >
-                        +1 ({formatTRY(part.unitCost)})
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!onBuySparePart || shop.cash < part.pack5Cost}
-                        onClick={() => onBuySparePart?.(part.id, 5)}
-                        className="rounded-lg bg-amber-500 py-1 text-[9.5px] [@media(min-height:560px)]:text-[10px] font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-35 cursor-pointer whitespace-nowrap"
-                      >
-                        +5 ({formatTRY(part.pack5Cost)})
-                      </button>
-                    </div>
-                  </div>
                 </div>
-              );
-            })}
-          </div>
+
+                <div className="flex-1 h-full min-h-0 grid grid-cols-3 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
+                  {SPARE_PARTS_CATALOG.map((part) => {
+                    const qty = shop.spareParts?.[part.id] ?? 0;
+                    const effUnit = getEffectiveSparePartPrice(part.unitCost, spMult);
+                    const effPack5 = getEffectiveSparePartPrice(part.pack5Cost, spMult);
+                    const pay1 = effUnit + courierAdd;
+                    const pay5 = effPack5 + courierAdd;
+                    return (
+                      <div
+                        key={part.id}
+                        className="rounded-xl border border-white/10 bg-[#151D28] p-2 [@media(min-height:560px)]:p-2.5 flex flex-col justify-between gap-1 [@media(min-height:560px)]:gap-1.5 min-h-0 overflow-hidden"
+                      >
+                        <div className="flex items-start justify-between gap-1.5">
+                          <div className="min-w-0">
+                            <div className="text-[11px] [@media(min-height:560px)]:text-xs font-extrabold text-slate-100 truncate">
+                              {lang === 'en' ? part.nameEn : part.nameTr}
+                            </div>
+                            <div className="text-[9.5px] text-emerald-300 font-semibold mt-0.5 truncate">
+                              {part.id === 'screen'
+                                ? bi('Çatlak cam & yan sanayi ekran', 'Cracked glass & aftermarket screen')
+                                : part.id === 'battery'
+                                ? bi('Bitik pil & sahte BMS çipi', 'Degraded battery & fake BMS')
+                                : bi('Şarj soketi, sıvı teması & kasa', 'Charging port, liquid & chassis')}
+                            </div>
+                          </div>
+                          <span className="rounded-lg bg-emerald-500/15 border border-emerald-400/35 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-emerald-300 shrink-0 tabular-nums">
+                            ×{qty}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-1 min-h-0 rounded-xl border border-white/8 bg-[#0D131C] p-1.5 [@media(min-height:560px)]:p-2 flex-col items-center justify-center text-center gap-1 overflow-hidden">
+                          <Wrench className="w-6 h-6 [@media(min-height:560px)]:w-7 [@media(min-height:560px)]:h-7 text-amber-400/90 shrink-0" />
+                          <p className="text-[9.5px] [@media(min-height:560px)]:text-[10px] text-slate-300 leading-snug max-w-[200px] line-clamp-2">
+                            {lang === 'en' ? part.descEn : part.descTr}
+                          </p>
+                        </div>
+
+                        <div className="space-y-1 tabular-nums">
+                          <div className="flex justify-between text-[9.5px] text-slate-400">
+                            <span>
+                              {expressDelivery
+                                ? hasFastTicket
+                                  ? bi('🎫 Hızlı Bilet (Anında)', '🎫 Fast Ticket (Instant)')
+                                  : bi('⚡ Hızlı Kurye (+200₺)', '⚡ Express (+200₺)')
+                                : bi('📦 Standart Kargo (1g)', '📦 Standard Cargo (1d)')}
+                            </span>
+                            <span className="font-mono font-bold text-slate-100">
+                              {formatTRY(effUnit)}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              disabled={!onBuySparePart || shop.cash < pay1}
+                              onClick={() => onBuySparePart?.(part.id, 1, expressDelivery)}
+                              className="rounded-lg border border-amber-400/40 bg-amber-500/15 py-1 text-[9.5px] [@media(min-height:560px)]:text-[10px] font-extrabold text-amber-200 hover:bg-amber-500/25 disabled:opacity-35 cursor-pointer whitespace-nowrap"
+                            >
+                              +1 ({formatTRY(pay1)})
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!onBuySparePart || shop.cash < pay5}
+                              onClick={() => onBuySparePart?.(part.id, 5, expressDelivery)}
+                              className="rounded-lg bg-amber-500 py-1 text-[9.5px] [@media(min-height:560px)]:text-[10px] font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-35 cursor-pointer whitespace-nowrap"
+                            >
+                              +5 ({formatTRY(pay5)})
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })()}
         </div>
         )
       )}
@@ -1055,20 +1181,20 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
         const borrowedToday = shop.neighborPartsBorrowedToday ?? 0;
         const remainingBorrows = Math.max(0, 3 - borrowedToday);
         return (
-          <div className="flex-1 h-full min-h-0 grid grid-cols-12 gap-2 overflow-hidden tabular-nums">
+          <div className="flex-1 h-full min-h-0 grid grid-cols-12 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden tabular-nums">
             {/* Left: Borrow Urgent Spare Parts from Komşu Ahmet Usta */}
-            <div className="col-span-6 rounded-xl border border-emerald-400/25 bg-[#151D28] p-2.5 flex flex-col justify-between gap-2 min-h-0 overflow-hidden">
+            <div className="col-span-6 rounded-xl border border-emerald-400/25 bg-[#151D28] p-2 [@media(min-height:560px)]:p-2.5 flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden">
               <div className="shrink-0">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-300">
-                    <Handshake className="w-3.5 h-3.5" />
-                    {bi('Komşudan Acil Parça Ödünç Al', 'Borrow Urgent Parts from Neighbor')}
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emerald-300 truncate">
+                    <Handshake className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{bi('Komşudan Acil Parça Ödünç Al', 'Borrow Urgent Parts from Neighbor')}</span>
                   </span>
-                  <span className="font-mono text-[10px] font-bold text-slate-300">
+                  <span className="font-mono text-[10px] font-bold text-slate-300 shrink-0">
                     {bi(`Hak: ${remainingBorrows}/3`, `Left: ${remainingBorrows}/3`)}
                   </span>
                 </div>
-                <p className="text-[10px] text-slate-400 mt-1 leading-snug">
+                <p className="hidden [@media(min-height:480px)]:block text-[10px] text-slate-400 mt-1 leading-snug">
                   {bi(
                     'Elinde parça kalmadığında lisans beklemeksizin yan dükkândaki Komşu Ahmet Usta’dan küçük komisyonla anında parça çekebilirsin.',
                     'Out of parts? Borrow instantly from Neighbor Ahmet for a small commission—no license needed.'
@@ -1108,7 +1234,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
             </div>
 
             {/* Right: Daily Rare Neighbor Consignment Device */}
-            <div className="col-span-6 rounded-xl border border-amber-400/25 bg-[#151D28] p-2.5 flex flex-col justify-between gap-2 min-h-0 overflow-hidden">
+            <div className="col-span-6 rounded-xl border border-amber-400/25 bg-[#151D28] p-2 [@media(min-height:560px)]:p-2.5 flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden">
               <div className="shrink-0 flex items-center justify-between gap-1">
                 <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-300">
                   <Sparkles className="w-3.5 h-3.5" />
@@ -1251,8 +1377,9 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
               )}
             </div>
           ) : (
-            <div className="flex-1 min-h-0 overflow-y-auto pasaj-scroll grid grid-cols-2 sm:grid-cols-3 gap-1.5 content-start">
-              {creditTabs.map((tab) => {
+            <div className="flex-1 min-h-0 flex flex-col gap-1.5 overflow-hidden">
+            <div className="flex-1 min-h-0 grid grid-cols-3 grid-rows-2 gap-1.5 overflow-hidden">
+              {visibleCreditTabs.map((tab) => {
                 const daysLeft = tab.dueDay - shop.day;
                 const isOverdue = daysLeft < 0 || (tab.overdueDays ?? 0) > 0;
                 const isDueToday = daysLeft === 0 && !isOverdue;
@@ -1260,7 +1387,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                 return (
                   <div
                     key={tab.id}
-                    className={`rounded-xl border p-2.5 flex flex-col justify-between gap-2 ${
+                    className={`rounded-xl border p-2 sm:p-2.5 flex flex-col justify-between gap-1.5 min-h-0 overflow-hidden ${
                       isOverdue
                         ? 'border-rose-400/60 bg-rose-950/25'
                         : isDueToday
@@ -1268,7 +1395,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                         : 'border-white/10 bg-[#151D28]'
                     }`}
                   >
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-[11px] font-extrabold text-slate-100 truncate">
                           {tab.itemLabel}
@@ -1316,13 +1443,39 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                 );
               })}
             </div>
+            {totalSenetPages > 1 && (
+              <div className="shrink-0 flex items-center justify-center gap-2 text-[11px]">
+                <button
+                  type="button"
+                  disabled={safeSenetPage === 0}
+                  onClick={() => setSenetPage((p) => Math.max(0, p - 1))}
+                  className="inline-flex items-center gap-0.5 rounded-md border border-white/10 bg-[#151D28] px-2.5 py-0.5 text-slate-200 disabled:opacity-35 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  {bi('Önceki', 'Prev')}
+                </button>
+                <span className="font-mono text-slate-400">
+                  {safeSenetPage + 1} / {totalSenetPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safeSenetPage >= totalSenetPages - 1}
+                  onClick={() => setSenetPage((p) => Math.min(totalSenetPages - 1, p + 1))}
+                  className="inline-flex items-center gap-0.5 rounded-md border border-white/10 bg-[#151D28] px-2.5 py-0.5 text-slate-200 disabled:opacity-35 cursor-pointer"
+                >
+                  {bi('Sonraki', 'Next')}
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            </div>
           )}
         </div>
       )}
 
       {/* TAB 4: IN-TRANSIT CARGO ORDERS */}
       {subTab === 'CARGO' && (
-        <div className="flex-1 h-full min-h-0 flex flex-col overflow-hidden">
+        <div className="flex-1 h-full min-h-0 flex flex-col gap-1.5 overflow-hidden">
           {pendingOrders.length === 0 ? (
             <div className="flex-1 h-full rounded-xl border border-dashed border-white/10 bg-[#151D28] flex flex-col items-center justify-center text-center p-4 overflow-hidden">
               <Package className="w-7 h-7 text-slate-500 mb-1.5" />
@@ -1337,8 +1490,9 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
               </p>
             </div>
           ) : (
+            <>
             <div className="flex-1 h-full min-h-0 grid grid-cols-3 grid-rows-2 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
-              {pendingOrders.slice(0, 6).map((ord) => (
+              {visibleCargoOrders.map((ord) => (
                 <div
                   key={ord.id}
                   className="rounded-xl border border-sky-400/25 bg-[#151D28] p-2 flex flex-col justify-between gap-1 min-h-0 overflow-hidden"
@@ -1364,6 +1518,32 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                 </div>
               ))}
             </div>
+            {totalCargoPages > 1 && (
+              <div className="shrink-0 flex items-center justify-center gap-2 text-[11px]">
+                <button
+                  type="button"
+                  disabled={safeCargoPage === 0}
+                  onClick={() => setCargoPage((p) => Math.max(0, p - 1))}
+                  className="inline-flex items-center gap-0.5 rounded-md border border-white/10 bg-[#151D28] px-2.5 py-0.5 text-slate-200 disabled:opacity-35 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  {bi('Önceki', 'Prev')}
+                </button>
+                <span className="font-mono text-slate-400">
+                  {safeCargoPage + 1} / {totalCargoPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safeCargoPage >= totalCargoPages - 1}
+                  onClick={() => setCargoPage((p) => Math.min(totalCargoPages - 1, p + 1))}
+                  className="inline-flex items-center gap-0.5 rounded-md border border-white/10 bg-[#151D28] px-2.5 py-0.5 text-slate-200 disabled:opacity-35 cursor-pointer"
+                >
+                  {bi('Sonraki', 'Next')}
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+            </>
           )}
         </div>
       )}

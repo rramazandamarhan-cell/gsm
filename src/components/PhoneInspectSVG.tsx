@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { useLanguage } from '../game/i18n';
+import { getPhoneModelImages } from '../game/catalog';
 import { PhoneDevice, PhoneModelSpec } from '../game/types';
 
 interface PhoneInspectSVGProps {
@@ -45,6 +46,8 @@ export const PhoneInspectSVG: React.FC<PhoneInspectSVGProps> = ({
 
   const isMint = device.defects.length === 0;
   const isFold = device.cameraLayout === 'fold';
+  const modelImages = getPhoneModelImages(device.specId);
+  const activePhotoUrl = side === 'front' ? modelImages?.front : modelImages?.back;
 
   const screenBg = hasAftermarket ? '#28364A' : '#0B1220';
   const displayedBattery = isBatteryChecked
@@ -192,40 +195,55 @@ export const PhoneInspectSVG: React.FC<PhoneInspectSVGProps> = ({
             fluid ? 'h-full w-auto max-h-full max-w-full' : ''
           } drop-shadow-[0_14px_22px_rgba(0,0,0,0.65)] transition-transform duration-200`}
         >
-          {/* Phone Outer Chassis */}
-          <rect
-            x="10"
-            y="8"
-            width={isFold ? 160 : 136}
-            height="264"
-            rx="24"
-            fill={device.bodyColor}
-            stroke={hasCosmetic ? '#F59E0B' : device.accentColor}
-            strokeWidth="3.2"
-          />
+          {activePhotoUrl ? (
+            <image
+              href={activePhotoUrl}
+              x={isFold ? 6 : 8}
+              y="6"
+              width={isFold ? 168 : 140}
+              height="268"
+              preserveAspectRatio="xMidYMid meet"
+            />
+          ) : (
+            <>
+              {/* Phone Outer Chassis */}
+              <rect
+                x="10"
+                y="8"
+                width={isFold ? 160 : 136}
+                height="264"
+                rx="24"
+                fill={device.bodyColor}
+                stroke={hasCosmetic ? '#F59E0B' : device.accentColor}
+                strokeWidth="3.2"
+              />
 
-          {/* Side buttons */}
-          <rect
-            x={isFold ? 170 : 146}
-            y="72"
-            width="3.5"
-            height="34"
-            rx="1.5"
-            fill={device.accentColor}
-          />
-          <rect x="6.5" y="64" width="3.5" height="22" rx="1.5" fill={device.accentColor} />
-          <rect x="6.5" y="94" width="3.5" height="22" rx="1.5" fill={device.accentColor} />
+              {/* Side buttons */}
+              <rect
+                x={isFold ? 170 : 146}
+                y="72"
+                width="3.5"
+                height="34"
+                rx="1.5"
+                fill={device.accentColor}
+              />
+              <rect x="6.5" y="64" width="3.5" height="22" rx="1.5" fill={device.accentColor} />
+              <rect x="6.5" y="94" width="3.5" height="22" rx="1.5" fill={device.accentColor} />
+            </>
+          )}
 
           {/* SIM tray liquid indicator dot */}
           <g>
-            <rect
-              x="6.5"
-              y="186"
-              width="3.5"
-              height="28"
-              rx="1.5"
-              fill={hasLiquid ? '#EF4444' : '#475569'}
-            />
+            {!activePhotoUrl && (
+              <rect
+                x="6.5"
+                y="186"
+                width="3.5"
+                height="28"
+                rx="1.5"
+                fill={hasLiquid ? '#EF4444' : '#475569'}
+              />
+            )}
             {hasLiquid && (
               <circle cx="16" cy="200" r="5.5" fill="#EF4444" stroke="#11161D" strokeWidth="1.5" />
             )}
@@ -233,38 +251,42 @@ export const PhoneInspectSVG: React.FC<PhoneInspectSVGProps> = ({
 
           {side === 'front' ? (
             <>
-              {/* Display Glass */}
-              <rect
-                x="18"
-                y="16"
-                width={isFold ? 144 : 120}
-                height="248"
-                rx="17"
-                fill={screenBg}
-              />
+              {!activePhotoUrl && (
+                <>
+                  {/* Display Glass */}
+                  <rect
+                    x="18"
+                    y="16"
+                    width={isFold ? 144 : 120}
+                    height="248"
+                    rx="17"
+                    fill={screenBg}
+                  />
 
-              {/* Subtle fold hinge seam if foldable */}
-              {isFold && (
-                <line
-                  x1="90"
-                  y1="16"
-                  x2="90"
-                  y2="264"
-                  stroke="#FFFFFF"
-                  strokeOpacity="0.14"
-                  strokeWidth="1.5"
-                />
+                  {/* Subtle fold hinge seam if foldable */}
+                  {isFold && (
+                    <line
+                      x1="90"
+                      y1="16"
+                      x2="90"
+                      y2="264"
+                      stroke="#FFFFFF"
+                      strokeOpacity="0.14"
+                      strokeWidth="1.5"
+                    />
+                  )}
+
+                  {/* Dynamic Island / Speaker Cutout */}
+                  <rect
+                    x={isFold ? 72 : 60}
+                    y="24"
+                    width="36"
+                    height="9"
+                    rx="4.5"
+                    fill="#05080F"
+                  />
+                </>
               )}
-
-              {/* Dynamic Island / Speaker Cutout */}
-              <rect
-                x={isFold ? 72 : 60}
-                y="24"
-                width="36"
-                height="9"
-                rx="4.5"
-                fill="#05080F"
-              />
 
               {/* Diagnostic Screen Readout inside phone */}
               <text
@@ -484,41 +506,49 @@ export const PhoneInspectSVG: React.FC<PhoneInspectSVGProps> = ({
           ) : (
             /* BACK VIEW */
             <>
-              <rect
-                x="16"
-                y="14"
-                width={isFold ? 148 : 124}
-                height="252"
-                rx="19"
-                fill={device.bodyColor}
-                stroke="#FFFFFF"
-                strokeOpacity="0.1"
-                strokeWidth="1"
-              />
+              {!activePhotoUrl ? (
+                <>
+                  <rect
+                    x="16"
+                    y="14"
+                    width={isFold ? 148 : 124}
+                    height="252"
+                    rx="19"
+                    fill={device.bodyColor}
+                    stroke="#FFFFFF"
+                    strokeOpacity="0.1"
+                    strokeWidth="1"
+                  />
 
-              {renderCameraModule()}
+                  {renderCameraModule()}
 
-              {/* Back Brand Emblem */}
-              <circle
-                cx={isFold ? 90 : 78}
-                cy="154"
-                r="15"
-                stroke={device.accentColor}
-                strokeOpacity="0.45"
-                strokeWidth="1.8"
-              />
-              <text
-                x={isFold ? 90 : 78}
-                y="158"
-                textAnchor="middle"
-                fill={device.accentColor}
-                fillOpacity="0.85"
-                fontFamily="'Bricolage Grotesque', sans-serif"
-                fontWeight="700"
-                fontSize="11.5"
-              >
-                {device.brand.slice(0, 2).toUpperCase()}
-              </text>
+                  {/* Back Brand Emblem */}
+                  <circle
+                    cx={isFold ? 90 : 78}
+                    cy="154"
+                    r="15"
+                    stroke={device.accentColor}
+                    strokeOpacity="0.45"
+                    strokeWidth="1.8"
+                  />
+                  <text
+                    x={isFold ? 90 : 78}
+                    y="158"
+                    textAnchor="middle"
+                    fill={device.accentColor}
+                    fillOpacity="0.85"
+                    fontFamily="'Bricolage Grotesque', sans-serif"
+                    fontWeight="700"
+                    fontSize="11.5"
+                  >
+                    {device.brand.slice(0, 2).toUpperCase()}
+                  </text>
+                </>
+              ) : (
+                hasCameraFog && (
+                  <circle cx="46" cy="52" r="22" fill="#CBD5E1" fillOpacity="0.4" />
+                )
+              )}
 
               {/* Back cosmetic scuffs if worn */}
               {hasCosmetic && (
@@ -534,7 +564,8 @@ export const PhoneInspectSVG: React.FC<PhoneInspectSVGProps> = ({
                 x={isFold ? 90 : 78}
                 y="246"
                 textAnchor="middle"
-                fill="#94A3B8"
+                fill={activePhotoUrl ? '#E2E8F0' : '#94A3B8'}
+                fillOpacity={activePhotoUrl ? 0.72 : 1}
                 fontFamily="'JetBrains Mono', monospace"
                 fontSize="9.5"
               >
@@ -604,6 +635,53 @@ export const PhoneModelThumb: React.FC<PhoneModelThumbProps> = ({
   const hasCrack =
     !silhouette && Boolean(device?.defects.includes('screen_crack'));
   const hasDefects = !silhouette && (device?.defects.length ?? 0) > 0;
+  const resolvedImages = getPhoneModelImages(device?.specId ?? spec?.id);
+  const thumbPhotoUrl = showBack
+    ? resolvedImages?.back ?? spec?.backImageUrl ?? resolvedImages?.front ?? spec?.frontImageUrl
+    : resolvedImages?.front ?? spec?.frontImageUrl ?? resolvedImages?.back ?? spec?.backImageUrl;
+
+  if (thumbPhotoUrl) {
+    return (
+      <div
+        className={`relative inline-flex items-center justify-center shrink-0 select-none ${className}`}
+        aria-hidden="true"
+      >
+        <img
+          src={thumbPhotoUrl}
+          alt=""
+          draggable={false}
+          className={`w-full h-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.5)] ${
+            silhouette ? 'brightness-0 invert opacity-25' : ''
+          }`}
+        />
+        {silhouette && (
+          <span className="absolute inset-0 flex items-center justify-center font-mono text-sm font-extrabold text-slate-400">
+            ?
+          </span>
+        )}
+        {hasCrack && !showBack && (
+          <svg
+            viewBox="0 0 60 104"
+            fill="none"
+            className="absolute inset-0 w-full h-full pointer-events-none"
+          >
+            <path
+              d="M14 24 L30 48 L22 68 L44 80"
+              stroke="#E2E8F0"
+              strokeOpacity="0.8"
+              strokeWidth="1.4"
+            />
+          </svg>
+        )}
+        {hasDefects && (
+          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 border border-[#0F141B]" />
+        )}
+        {isBrandNew && !silhouette && (
+          <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-[#0F141B]" />
+        )}
+      </div>
+    );
+  }
 
   return (
     <svg

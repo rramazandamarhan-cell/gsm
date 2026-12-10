@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { Ban, Crown, Globe, Play, RotateCcw, ShieldCheck, Star } from 'lucide-react';
+import { Ban, Cloud, Crown, Globe, Play, RotateCcw, ShieldCheck, Star } from 'lucide-react';
 import { SHOP_TIERS } from '../game/catalog';
 import { formatTRY } from '../game/engine';
 import { getLocalizedShopTierName, useLanguage } from '../game/i18n';
@@ -14,6 +14,7 @@ interface TitleScreenProps {
   savedState: ShopState | null;
   bannerBottomInset?: number;
   adsRemoved?: boolean;
+  cloudConnected?: boolean;
   onStartNew: () => void;
   onContinue: () => void;
   onOpenCompliance: (
@@ -22,17 +23,20 @@ interface TitleScreenProps {
   ) => void;
   onOpenWhatsNew?: () => void;
   onOpenRemoveAds?: () => void;
+  onOpenCloudSave?: () => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   savedState,
   bannerBottomInset = 0,
   adsRemoved = false,
+  cloudConnected = false,
   onStartNew,
   onContinue,
   onOpenCompliance,
   onOpenWhatsNew,
   onOpenRemoveAds,
+  onOpenCloudSave,
 }) => {
   const { lang, setLang, bi } = useLanguage();
   const [imgFailed, setImgFailed] = useState(false);
@@ -74,46 +78,45 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         }}
       />
 
-      {/* Top Bar: App Icon + Version Tag | TR/EN Switch + Settings & Privacy */}
-      <header className="relative z-20 flex-shrink-0 flex items-center justify-between safe-px pt-1.5 [@media(min-height:600px)]:pt-2.5 gap-2">
+      {/* Top Bar: Clean Compact Landscape Controls */}
+      <header className="relative z-20 flex-shrink-0 flex items-center justify-between safe-px pt-[max(6px,env(safe-area-inset-top))] gap-1.5">
         <button
           type="button"
           onClick={() => onOpenWhatsNew?.()}
-          className="h-[20px] [@media(min-height:600px)]:h-[24px] inline-flex items-center gap-1 rounded border border-amber-400/28 bg-[#0E141D]/85 hover:bg-[#192332] hover:border-amber-400/55 backdrop-blur-sm px-1.5 [@media(min-height:600px)]:px-2 text-[9px] [@media(min-height:600px)]:text-[10px] leading-none font-mono tabular-nums text-slate-100 transition-colors cursor-pointer whitespace-nowrap touch-manipulation flex-shrink-0"
+          title={bi(`Sürüm v${STORE_RELEASE_META.versionName} · Neler Yeni?`, `Version v${STORE_RELEASE_META.versionName} · What's New?`)}
+          className="h-[24px] sm:h-[26px] inline-flex items-center gap-1 rounded-lg border border-amber-400/35 bg-[#121923]/88 hover:bg-amber-500/15 backdrop-blur-sm px-2 text-[9.5px] sm:text-[10.5px] leading-none font-mono tabular-nums text-amber-200 transition-colors cursor-pointer whitespace-nowrap touch-manipulation flex-shrink-0"
         >
           <img
             src="/pwa-192x192.png"
             alt="GSM Simulator"
-            className="w-2.5 h-2.5 [@media(min-height:600px)]:w-3 [@media(min-height:600px)]:h-3 rounded-[2px] object-cover flex-shrink-0"
+            className="w-3 h-3 rounded-[3px] object-cover flex-shrink-0"
           />
-          <span className="font-bold text-amber-300">
+          <span className="font-extrabold text-amber-300">
             v{STORE_RELEASE_META.versionName}
           </span>
-          <span className="text-slate-500" aria-hidden="true">
-            ·
-          </span>
-          <span className="font-sans font-semibold text-slate-200">
+          <span className="text-amber-400/40" aria-hidden="true">·</span>
+          <span className="font-sans font-bold text-amber-100">
             {bi('Neler Yeni?', "What's New?")}
           </span>
         </button>
 
-        <div className="flex items-center gap-1.5 flex-shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
           <div
             role="group"
             aria-label={bi('Dil seçimi', 'Language selector')}
-            className="h-[20px] [@media(min-height:600px)]:h-[24px] inline-flex items-center rounded border border-white/15 bg-[#101722]/85 backdrop-blur-sm p-[2px] text-[9px] [@media(min-height:600px)]:text-[10px] leading-none font-bold flex-shrink-0"
+            className="h-[24px] sm:h-[26px] inline-flex items-center rounded-lg border border-white/15 bg-[#111822]/88 backdrop-blur-sm p-0.5 text-[9.5px] sm:text-[10px] leading-none font-extrabold flex-shrink-0"
           >
-            <Globe className="w-2.5 h-2.5 [@media(min-height:600px)]:w-3 [@media(min-height:600px)]:h-3 text-amber-400 ml-1 mr-0.5 flex-shrink-0" />
+            <Globe className="w-3 h-3 text-slate-400 ml-1 mr-0.5 flex-shrink-0" />
             <button
               type="button"
               onClick={() => {
                 soundFX.playClick();
                 setLang('tr');
               }}
-              className={`h-full inline-flex items-center justify-center rounded-[3px] px-1.5 transition-colors cursor-pointer touch-manipulation ${
+              className={`h-full inline-flex items-center justify-center rounded-md px-1.5 transition-colors cursor-pointer touch-manipulation ${
                 lang === 'tr'
                   ? 'bg-amber-500 text-slate-950'
-                  : 'text-slate-300 hover:text-white'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               TR
@@ -124,35 +127,56 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 soundFX.playClick();
                 setLang('en');
               }}
-              className={`h-full inline-flex items-center justify-center rounded-[3px] px-1.5 transition-colors cursor-pointer touch-manipulation ${
+              className={`h-full inline-flex items-center justify-center rounded-md px-1.5 transition-colors cursor-pointer touch-manipulation ${
                 lang === 'en'
                   ? 'bg-amber-500 text-slate-950'
-                  : 'text-slate-300 hover:text-white'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               EN
             </button>
           </div>
 
+          {onOpenCloudSave && (
+            <button
+              type="button"
+              onClick={onOpenCloudSave}
+              aria-label={bi('Bulut Kaydı', 'Cloud Save')}
+              className={`h-[24px] sm:h-[26px] inline-flex items-center gap-1 rounded-lg border backdrop-blur-sm px-2 text-[9.5px] sm:text-[10.5px] leading-none font-bold transition-colors cursor-pointer whitespace-nowrap touch-manipulation flex-shrink-0 ${
+                cloudConnected
+                  ? 'border-sky-400/45 bg-sky-500/18 text-sky-200 hover:bg-sky-500/28'
+                  : 'border-sky-400/30 bg-[#111822]/88 text-sky-200 hover:bg-sky-500/15'
+              }`}
+            >
+              <Cloud className="w-3 h-3 text-sky-400 flex-shrink-0" />
+              <span>
+                {cloudConnected
+                  ? bi('Bulut ✓', 'Cloud ✓')
+                  : bi('Bulut Kaydı', 'Cloud Save')}
+              </span>
+            </button>
+          )}
+
           {onOpenRemoveAds && (
             <button
               type="button"
               onClick={onOpenRemoveAds}
-              className={`h-[20px] [@media(min-height:600px)]:h-[24px] inline-flex items-center gap-1 rounded border backdrop-blur-sm px-1.5 [@media(min-height:600px)]:px-2 text-[9px] [@media(min-height:600px)]:text-[10px] leading-none font-extrabold transition-colors cursor-pointer whitespace-nowrap touch-manipulation flex-shrink-0 ${
+              aria-label={bi('Mağaza ve Reklamsız Oyna', 'Store and Ad-Free')}
+              className={`h-[24px] sm:h-[26px] inline-flex items-center gap-1 rounded-lg border backdrop-blur-sm px-2 text-[9.5px] sm:text-[10.5px] leading-none font-bold transition-colors cursor-pointer whitespace-nowrap touch-manipulation flex-shrink-0 ${
                 adsRemoved
                   ? 'border-emerald-400/45 bg-emerald-500/18 text-emerald-200 hover:bg-emerald-500/28'
-                  : 'border-amber-400/50 bg-amber-500/18 text-amber-200 hover:bg-amber-500/28'
+                  : 'border-amber-400/45 bg-amber-500/18 text-amber-200 hover:bg-amber-500/28'
               }`}
             >
               {adsRemoved ? (
-                <Crown className="w-2.5 h-2.5 [@media(min-height:600px)]:w-3 [@media(min-height:600px)]:h-3 text-emerald-300 flex-shrink-0" />
+                <Crown className="w-3 h-3 text-emerald-300 flex-shrink-0" />
               ) : (
-                <Ban className="w-2.5 h-2.5 [@media(min-height:600px)]:w-3 [@media(min-height:600px)]:h-3 text-amber-300 flex-shrink-0" />
+                <Ban className="w-3 h-3 text-amber-300 flex-shrink-0" />
               )}
               <span>
                 {adsRemoved
-                  ? bi('Reklamsız ✓', 'Ad-Free ✓')
-                  : bi('Reklamsız Oyna', 'Remove Ads')}
+                  ? bi('VIP ✓', 'VIP ✓')
+                  : bi('Mağaza', 'Store')}
               </span>
             </button>
           )}
@@ -160,40 +184,41 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <button
             type="button"
             onClick={() => onOpenCompliance('SETTINGS')}
-            className="h-[20px] [@media(min-height:600px)]:h-[24px] inline-flex items-center gap-1 rounded border border-white/15 bg-[#101722]/85 backdrop-blur-sm px-1.5 [@media(min-height:600px)]:px-2 text-[9px] [@media(min-height:600px)]:text-[10px] leading-none font-semibold text-slate-200 hover:bg-[#1C2736] hover:border-amber-400/40 transition-colors cursor-pointer whitespace-nowrap touch-manipulation flex-shrink-0"
+            aria-label={bi('Ayarlar', 'Settings')}
+            className="h-[24px] sm:h-[26px] inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#111822]/88 hover:bg-[#1B2534] backdrop-blur-sm px-2 text-[9.5px] sm:text-[10.5px] leading-none font-bold text-slate-200 transition-colors cursor-pointer whitespace-nowrap touch-manipulation flex-shrink-0"
           >
-            <ShieldCheck className="w-2.5 h-2.5 [@media(min-height:600px)]:w-3 [@media(min-height:600px)]:h-3 text-sky-400 flex-shrink-0" />
-            <span>{bi('Ayarlar & Gizlilik', 'Settings & Privacy')}</span>
+            <ShieldCheck className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+            <span>{bi('Ayarlar', 'Settings')}</span>
           </button>
         </div>
       </header>
 
       {/* Center Stage: Clean Centered Brand Logo + Hook + High-Impact CTAs */}
-      <main className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center safe-px py-1.5 text-center overflow-hidden">
+      <main className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-4 py-1.5 text-center overflow-hidden">
         <motion.div
           initial={{ opacity: 0, y: 10, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
           className="flex flex-col items-center max-w-md w-full"
         >
-          <div className="mb-1.5 [@media(min-height:660px)]:mb-2.5 w-full flex justify-center">
+          <div className="mb-1.5 [@media(min-height:560px)]:mb-2.5 w-full flex justify-center">
             <BrandLogo size="hero" />
           </div>
 
-          <p className="max-w-md text-[10.5px] [@media(min-height:520px)]:text-[11px] [@media(min-height:660px)]:text-[12px] text-slate-200/95 leading-snug mb-2.5 [@media(min-height:660px)]:mb-3.5 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+          <p className="max-w-md text-[10.5px] [@media(min-height:520px)]:text-[11.5px] [@media(min-height:660px)]:text-xs text-slate-200/95 leading-snug mb-2.5 [@media(min-height:660px)]:mb-3.5 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
             {bi(
               '23 yaşında kendi telefoncu dükkanını aç! Dedektif ekspertiz, mikro tamir tezgahı, ateşli pazarlık ve marka bayilikleriyle pasajdan dev GSM Showroom’una büyü.',
               'Open your own phone shop at age 23! Spot hidden defects with your optical loupe, run micro-repairs, haggle hard, and grow from a tiny arcade stall to a grand GSM Showroom.'
             )}
           </p>
 
-          <div className="flex flex-row flex-wrap items-center justify-center gap-2 [@media(min-height:660px)]:gap-2.5">
+          <div className="flex flex-row flex-wrap items-center justify-center gap-2">
             {savedState ? (
               <>
                 <button
                   type="button"
                   onClick={onContinue}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-4 py-1.5 [@media(min-height:660px)]:px-5 [@media(min-height:660px)]:py-2 text-[11px] [@media(min-height:660px)]:text-xs font-extrabold text-slate-950 shadow-[0_6px_20px_rgba(245,158,11,0.4)] hover:bg-amber-400 active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 py-1.5 [@media(min-height:560px)]:py-2 text-[11px] [@media(min-height:560px)]:text-xs font-extrabold text-slate-950 shadow-[0_6px_20px_rgba(245,158,11,0.4)] hover:bg-amber-400 active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
                 >
                   <Play className="w-3.5 h-3.5 fill-slate-950" />
                   <span>
@@ -207,9 +232,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <button
                   type="button"
                   onClick={onStartNew}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/18 bg-[#121A26]/90 backdrop-blur-sm px-3.5 py-1.5 [@media(min-height:660px)]:px-4 [@media(min-height:660px)]:py-2 text-[11px] [@media(min-height:660px)]:text-xs font-semibold text-slate-200 hover:bg-[#1E2836] active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/18 bg-[#121A26]/90 backdrop-blur-sm px-3.5 py-1.5 [@media(min-height:560px)]:py-2 text-[11px] [@media(min-height:560px)]:text-xs font-semibold text-slate-200 hover:bg-[#1E2836] active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+                  <RotateCcw className="w-3 h-3 text-slate-400" />
                   <span>{bi('Yeni Kariyer', 'New Career')}</span>
                 </button>
               </>
@@ -217,7 +242,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <button
                 type="button"
                 onClick={onStartNew}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-5 py-1.5 [@media(min-height:660px)]:px-6 [@media(min-height:660px)]:py-2 text-[11.5px] [@media(min-height:660px)]:text-xs font-extrabold text-slate-950 shadow-[0_6px_20px_rgba(245,158,11,0.42)] hover:bg-amber-400 active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-5 py-1.5 [@media(min-height:560px)]:py-2 text-[11px] [@media(min-height:560px)]:text-xs font-extrabold text-slate-950 shadow-[0_6px_20px_rgba(245,158,11,0.42)] hover:bg-amber-400 active:scale-[0.98] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer touch-manipulation"
               >
                 <Play className="w-3.5 h-3.5 fill-slate-950" />
                 <span>{bi('Dükkanı Aç', 'Open Shop')}</span>
@@ -226,7 +251,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </div>
 
           {savedState && (
-            <div className="mt-2 [@media(min-height:660px)]:mt-2.5 inline-flex flex-wrap items-center justify-center gap-1.5 rounded-lg border border-white/12 bg-[#0E1520]/85 backdrop-blur-sm px-2.5 py-1 text-[10px] [@media(min-height:660px)]:text-[10.5px] text-slate-200 tabular-nums">
+            <div className="mt-2.5 [@media(min-height:660px)]:mt-3 inline-flex flex-wrap items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-[#0E1520]/88 backdrop-blur-sm px-3 py-1.5 text-[11px] text-slate-200 tabular-nums">
               {savedState.shopName?.trim() && (
                 <>
                   <span className="font-display font-extrabold text-white">

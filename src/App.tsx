@@ -7,6 +7,7 @@ import {
   Pause,
   PlayCircle,
   RotateCw,
+  ShoppingBag,
   Sparkles,
   Star,
   Store,
@@ -20,6 +21,7 @@ import { AchievementBadgeToast } from './components/AchievementBadgeToast';
 import { AdOverlayModal } from './components/AdOverlayModal';
 import { AnalyticsModal } from './components/AnalyticsModal';
 import { BrandLogo } from './components/BrandLogo';
+import { CloudSaveModal } from './components/CloudSaveModal';
 import { ComplaintArchiveModal } from './components/ComplaintArchiveModal';
 import { CounterView } from './components/CounterView';
 import {
@@ -139,6 +141,7 @@ import {
   evaluateCrossSellPitch,
   evaluatePlayerOffer,
   evaluatePostPurchaseSurprise,
+  evaluateRepairAccident,
   executePrestigeReset,
   formatTRY,
   generateBrandNewPhone,
@@ -146,8 +149,10 @@ import {
   generateCorporateFleetOrder,
   generateCustomerReview,
   generateDailyAuctionLots,
+  generateDailyMarketFluctuation,
   generateDailyQueue,
   generateDailyQuests,
+  generateDailyWholesaleStock,
   generateFlashWholesaleDeal,
   generateNeighborConsignmentOffer,
   generateOnlineClassifieds,
@@ -160,7 +165,10 @@ import {
   getCrossSellBonusChance,
   getDailyRent,
   getDailyStaffWages,
+  getDailyUtilityBill,
   getEffectiveLoanTerms,
+  getEffectiveSparePartPrice,
+  getEmergencyArtisanLoanOffer,
   getInstallmentPlanSpec,
   getLevelFromXp,
   InstallmentPlanDays,
@@ -172,7 +180,9 @@ import {
   getNeighborBorrowPartCost,
   getPrestigePointsEarned,
   getQuickRepairExpressFee,
+  applyStorePackReward,
   getRepairCostWithStock,
+  getRepairSpeedMultiplier,
   getScrapSaleValue,
   getShopRank,
   getShowcaseCapacity,
@@ -182,9 +192,11 @@ import {
   getWeekdayInfo,
   getWeeklyCycleInfo,
   getWholesaleCreditUsed,
+  getWholesaleLeadDays,
   getWholesaleTrustDiscountPct,
   hasAccessoryLicense,
   hasBrandNewLicense,
+  hasPatronVipPack,
   inspectPhoneCategory,
   isWeekendFairDay,
   isAccessoryUnlocked,
@@ -218,8 +230,21 @@ import {
 } from './game/adService';
 import {
   isAdsRemoved,
+  PermanentStorePackId,
+  StorePackId,
+  syncPermanentPacksOnStartup,
   syncRemoveAdsEntitlementOnStartup,
 } from './game/iapService';
+import {
+  CloudSaveSummary,
+  CloudSaveUser,
+  getCurrentCloudUser,
+  loadShopFromCloud,
+  restoreShopStateFromNativeBackup,
+  saveShopToCloud,
+  subscribeCloudAuth,
+} from './game/cloudSaveService';
+import { flushNativeBackupNow } from './game/nativeBackupService';
 import {
   advanceDramaProgress,
   applyDramaChoice,
@@ -274,7 +299,7 @@ import {
 import { getLocalizedAccessory, useLanguage } from './game/i18n';
 
 interface ActiveMiniRepairJob {
-  mode: 'INVENTORY' | 'EXPRESS' | 'TICKET';
+  mode: 'INVENTORY' | 'EXPRESS' | 'TICKET' | 'WARRANTY';
   phone: PhoneDevice;
   defectIds: DefectId[];
   cost: number;
@@ -403,6 +428,16 @@ export default function App() {
   const [bannerHeight, setBannerHeight] = useState(0);
   const [adsRemoved, setAdsRemoved] = useState<boolean>(() => isAdsRemoved());
   const [showRemoveAdsModal, setShowRemoveAdsModal] = useState(false);
+  const [cloudUser, setCloudUser] = useState<CloudSaveUser | null>(() =>
+    getCurrentCloudUser()
+  );
+  const [cloudSummary, setCloudSummary] = useState<CloudSaveSummary | null>(null);
+  const [showCloudSaveModal, setShowCloudSaveModal] = useState(false);
+  const lastCloudAutoSyncKeyRef = useRef<string | null>(null);
+  const shopRef = useRef<ShopState>(shop);
+  const screenRef = useRef<GameScreen>(screen);
+  shopRef.current = shop;
+  screenRef.current = screen;
 
   useEffect(() => {
     registerWebAdOverlayListener(setActiveWebAd);
@@ -413,10 +448,36 @@ export default function App() {
     const syncEntitlement = () => {
       void syncRemoveAdsEntitlementOnStartup().then((entitled) => {
         if (!mounted) return;
-        setAdsRemoved(entitled);
-        if (entitled) {
+        const effectiveAdsRemoved = entitled || isAdsRemoved();
+        setAdsRemoved(effectiveAdsRemoved);
+        if (effectiveAdsRemoved) {
           void removeBannerAd();
         }
+      });
+      void syncPermanentPacksOnStartup().then((packs) => {
+        if (!mounted || packs.length === 0) return;
+        if (packs.includes('pack_patron_vip')) {
+          setAdsRemoved(true);
+          void removeBannerAd();
+        }
+        setShop((prev) => {
+          const merged = Array.from(
+            new Set<PermanentStorePackId>([...(prev.ownedIapPacks ?? []), ...packs])
+          );
+          const nextVip =
+            Boolean(prev.vipStoreThemeEnabled) || merged.includes('pack_patron_vip');
+          if (
+            merged.length === (prev.ownedIapPacks?.length ?? 0) &&
+            nextVip === Boolean(prev.vipStoreThemeEnabled)
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            ownedIapPacks: merged,
+            vipStoreThemeEnabled: nextVip,
+          };
+        });
       });
     };
     syncEntitlement();
@@ -456,6 +517,7 @@ export default function App() {
       !showWhatsNew &&
       !showComplianceModal &&
       !showRemoveAdsModal &&
+      !showCloudSaveModal &&
       !activeWebAd &&
       !offlineSummary;
     if (shouldDisplayBanner) {
@@ -470,6 +532,7 @@ export default function App() {
     showWhatsNew,
     showComplianceModal,
     showRemoveAdsModal,
+    showCloudSaveModal,
     activeWebAd,
     offlineSummary,
   ]);
@@ -623,11 +686,181 @@ export default function App() {
       setAdsRemoved(nextAdsRemoved);
       if (nextAdsRemoved) {
         void removeBannerAd();
-        pushFeedback('Reklamsız Oyna Aktif! Banner & geçiş reklamları kapatıldı.', 'positive');
+        pushFeedback(
+          'Reklamları Kalıcı Kaldır aktif! Zorunlu banner ve gün sonu geçiş reklamları kapatıldı.',
+          'positive'
+        );
       }
     },
     [pushFeedback]
   );
+
+  const handlePermanentPacksSynced = useCallback(
+    (packs: PermanentStorePackId[]) => {
+      if (packs.includes('pack_patron_vip')) {
+        setAdsRemoved(true);
+        void removeBannerAd();
+      }
+      setShop((prev) => ({
+        ...prev,
+        ownedIapPacks: packs,
+        vipStoreThemeEnabled: packs.includes('pack_patron_vip'),
+      }));
+      setSavedSnapshot((prev) =>
+        prev
+          ? {
+              ...prev,
+              ownedIapPacks: packs,
+              vipStoreThemeEnabled: packs.includes('pack_patron_vip'),
+            }
+          : prev
+      );
+    },
+    []
+  );
+
+  const handleStorePackPurchased = useCallback(
+    (packId: StorePackId) => {
+      const targetState =
+        screenRef.current === 'TITLE_MENU' && savedSnapshot
+          ? savedSnapshot
+          : shopRef.current;
+      // Guard against duplicating one-time VIP crate rewards if already delivered in this career
+      if (
+        packId === 'pack_patron_vip' &&
+        targetState.ownedIapPacks?.includes('pack_patron_vip')
+      ) {
+        setAdsRemoved(true);
+        void removeBannerAd();
+        return {
+          summaryTr:
+            'Patron VIP Paketi zaten bu kariyerde aktif!',
+          summaryEn:
+            'Boss VIP Dealer Pack is already active in this career!',
+        };
+      }
+      const outcome = applyStorePackReward(targetState, packId);
+      if (packId === 'pack_patron_vip') {
+        setAdsRemoved(true);
+        void removeBannerAd();
+      }
+      setShop(outcome.nextState);
+      if (screenRef.current === 'TITLE_MENU' && savedSnapshot) {
+        setSavedSnapshot(outcome.nextState);
+      }
+      saveShopState(outcome.nextState);
+      triggerHaptic(targetState.hapticsEnabled, 'success');
+      pushFeedback(
+        lang === 'en' ? outcome.summaryEn : outcome.summaryTr,
+        'positive'
+      );
+      return {
+        summaryTr: outcome.summaryTr,
+        summaryEn: outcome.summaryEn,
+        bonusRareWon: outcome.bonusRareWon,
+      };
+    },
+    [lang, pushFeedback, savedSnapshot]
+  );
+
+  const handleRestoreCloudShop = useCallback(
+    (restored: ShopState) => {
+      saveShopState(restored);
+      setSavedSnapshot(restored);
+      setShop(restored);
+      setShowCloudSaveModal(false);
+      pushFeedback(`Bulut kaydı yüklendi! (Gün ${restored.day})`, 'positive');
+    },
+    [pushFeedback]
+  );
+
+  // Layer 1 (Android Auto Backup): on reinstall, if localStorage is empty, restore from native SharedPreferences mirror
+  useEffect(() => {
+    if (loadShopState()) return;
+    let mounted = true;
+    void restoreShopStateFromNativeBackup().then((restored) => {
+      if (!mounted || !restored) return;
+      setSavedSnapshot(restored);
+      setShop(restored);
+      pushFeedback(`Otomatik yedek geri yüklendi! (Gün ${restored.day})`, 'positive');
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [pushFeedback]);
+
+  // Flush native backup mirror immediately when the app goes to background during active gameplay
+  useEffect(() => {
+    const handleBackgroundFlush = () => {
+      if (
+        document.visibilityState === 'hidden' &&
+        screenRef.current !== 'TITLE_MENU'
+      ) {
+        void flushNativeBackupNow(
+          JSON.stringify({
+            ...shopRef.current,
+            lastSavedAt: Date.now(),
+          })
+        );
+      }
+    };
+    document.addEventListener('visibilitychange', handleBackgroundFlush);
+    return () => {
+      document.removeEventListener('visibilitychange', handleBackgroundFlush);
+    };
+  }, []);
+
+  // Layer 2 (Firebase Cloud Save): observe Google Auth & auto-restore on fresh install if signed in
+  useEffect(() => {
+    let active = true;
+    const unsub = subscribeCloudAuth((user) => {
+      if (!active) return;
+      setCloudUser(user);
+      if (!user) {
+        setCloudSummary(null);
+        return;
+      }
+      void loadShopFromCloud().then((res) => {
+        if (!active) return;
+        if (res.ok && res.summary) {
+          setCloudSummary(res.summary);
+          if (!loadShopState() && res.shopState) {
+            saveShopState(res.shopState);
+            setSavedSnapshot(res.shopState);
+            setShop(res.shopState);
+            pushFeedback(
+              `Bulut kaydı otomatik geri yüklendi! (Gün ${res.shopState.day})`,
+              'positive'
+            );
+          }
+        }
+      });
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [pushFeedback]);
+
+  // Automatic end-of-day cloud & native backup sync when each day finishes
+  useEffect(() => {
+    if (screen !== 'DAY_SUMMARY') return;
+    void flushNativeBackupNow(
+      JSON.stringify({
+        ...shop,
+        lastSavedAt: Date.now(),
+      })
+    );
+    if (!cloudUser) return;
+    const syncKey = `${cloudUser.uid}:${shop.day}`;
+    if (lastCloudAutoSyncKeyRef.current === syncKey) return;
+    lastCloudAutoSyncKeyRef.current = syncKey;
+    void saveShopToCloud(shop, { auto: true }).then((res) => {
+      if (res.ok && res.summary) {
+        setCloudSummary(res.summary);
+      }
+    });
+  }, [screen, shop, cloudUser]);
 
   useEffect(() => {
     // Keep ad failures silent so players never see intrusive error notices when an ad cannot fill
@@ -1093,30 +1326,89 @@ export default function App() {
     setShop((prev) => ({ ...prev, radioStation: next }));
   };
 
-  const handleBuySparePart = (partId: SparePartId, qty: 1 | 5) => {
+  const resetRepairNoLossQuests = (state: ShopState): ShopState => ({
+    ...state,
+    cleanRepairStreakToday: 0,
+    dailyQuests: state.dailyQuests.map((q) =>
+      q.kind === 'REPAIR_NO_LOSS' && !q.claimed && q.progress < q.target
+        ? { ...q, progress: 0 }
+        : q
+    ),
+    weeklyChallenges: (state.weeklyChallenges ?? []).map((q) =>
+      q.kind === 'REPAIR_NO_LOSS' && !q.claimed && q.progress < q.target
+        ? { ...q, progress: 0 }
+        : q
+    ),
+  });
+
+  const handleBuySparePart = (
+    partId: SparePartId,
+    qty: 1 | 5,
+    expressDelivery = false
+  ) => {
     const spec = SPARE_PARTS_CATALOG.find((p) => p.id === partId);
     if (!spec) return;
-    const totalCost = qty === 5 ? spec.pack5Cost : spec.unitCost;
+    const basePrice = qty === 5 ? spec.pack5Cost : spec.unitCost;
+    const partCost = getEffectiveSparePartPrice(
+      basePrice,
+      shop.dailySparePartPriceMult ?? 1
+    );
+    const useTicket = expressDelivery && (shop.fastCargoTickets ?? 0) > 0;
+    const courierFee = expressDelivery && !useTicket ? 200 : 0;
+    const totalCost = partCost + courierFee;
     if (shop.cash < totalCost) return;
     soundFX.playCashRegister();
-    pushFeedback(
-      `-${formatTRY(totalCost)} · +${qty} ${lang === 'en' ? spec.nameEn : spec.nameTr}`,
-      'positive'
-    );
-    setShop((prev) => ({
-      ...prev,
-      cash: prev.cash - totalCost,
-      spareParts: {
-        screen: prev.spareParts?.screen ?? 0,
-        battery: prev.spareParts?.battery ?? 0,
-        board_kit: prev.spareParts?.board_kit ?? 0,
-        [partId]: (prev.spareParts?.[partId] ?? 0) + qty,
-      },
-      todayStats: {
-        ...prev.todayStats,
-        wholesaleSpend: prev.todayStats.wholesaleSpend + totalCost,
-      },
-    }));
+    const partLabel = lang === 'en' ? spec.nameEn : spec.nameTr;
+
+    if (expressDelivery) {
+      pushFeedback(
+        useTicket
+          ? `🎫 Hızlı Kargo Bileti · -${formatTRY(totalCost)} · +${qty} ${partLabel} Hemen Geldi!`
+          : `⚡ Kurye · -${formatTRY(totalCost)} · +${qty} ${partLabel} Hemen Geldi!`,
+        'positive'
+      );
+      setShop((prev) => ({
+        ...prev,
+        cash: prev.cash - totalCost,
+        fastCargoTickets: useTicket
+          ? Math.max(0, (prev.fastCargoTickets ?? 0) - 1)
+          : prev.fastCargoTickets ?? 0,
+        spareParts: {
+          screen: prev.spareParts?.screen ?? 0,
+          battery: prev.spareParts?.battery ?? 0,
+          board_kit: prev.spareParts?.board_kit ?? 0,
+          [partId]: (prev.spareParts?.[partId] ?? 0) + qty,
+        },
+        todayStats: {
+          ...prev.todayStats,
+          wholesaleSpend: prev.todayStats.wholesaleSpend + totalCost,
+        },
+      }));
+    } else {
+      const cargoOrder: PendingWholesaleOrder = {
+        id: `wh_sp_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        kind: 'SPARE_PART',
+        label: `${qty}x ${spec.nameTr}`,
+        daysRemaining: 1,
+        totalDays: 1,
+        sparePartId: partId,
+        quantity: qty,
+        wholesaleCost: totalCost,
+      };
+      pushFeedback(
+        `📦 -${formatTRY(totalCost)} · ${qty}x ${partLabel} Kargoya Verildi (1 Gün)!`,
+        'positive'
+      );
+      setShop((prev) => ({
+        ...prev,
+        cash: prev.cash - totalCost,
+        pendingWholesaleOrders: [...(prev.pendingWholesaleOrders ?? []), cargoOrder],
+        todayStats: {
+          ...prev.todayStats,
+          wholesaleSpend: prev.todayStats.wholesaleSpend + totalCost,
+        },
+      }));
+    }
   };
 
   const handleDiscloseBuyer = () => {
@@ -1457,23 +1749,34 @@ export default function App() {
   };
 
   const handleServeTea = () => {
-    if (!currentEncounter || currentEncounter.outcome !== 'ACTIVE') return;
-    soundFX.playTea();
-    pushFeedback('Çay İkram Edildi · Sabır Arttı', 'positive');
+    if (!currentEncounter || currentEncounter.outcome !== 'ACTIVE' || currentEncounter.teaServed) {
+      return;
+    }
+    const nextEncounter = applyTeaTactic(
+      currentEncounter,
+      shop.upgrades,
+      shop.staff
+    );
+    const refused = nextEncounter.moodScore < currentEncounter.moodScore;
+    if (refused) {
+      soundFX.playCustomerAngry();
+      setShakeTrigger((n) => n + 1);
+      pushFeedback('Müşteri Çayı Geri Çevirdi!', 'negative');
+    } else {
+      soundFX.playTea();
+      pushFeedback('Çay İkram Edildi · Sabır Arttı', 'positive');
+    }
     setShop((prev) => {
       const enc = prev.dailyQueue[prev.currentQueueIndex];
       if (!enc) return prev;
       const nextQueue = [...prev.dailyQueue];
-      nextQueue[prev.currentQueueIndex] = applyTeaTactic(
-        enc,
-        prev.upgrades,
-        prev.staff
-      );
+      nextQueue[prev.currentQueueIndex] = nextEncounter;
       const updated: ShopState = {
         ...prev,
         dailyQueue: nextQueue,
-        totalTeasServed: prev.totalTeasServed + 1,
+        totalTeasServed: refused ? prev.totalTeasServed : prev.totalTeasServed + 1,
       };
+      if (refused) return updated;
       const withQuest = applyQuestProgress(updated, 'SERVE_TEA', 1);
       return advanceDramaProgress(withQuest, 'SERVE_TEAS', 1);
     });
@@ -1508,25 +1811,32 @@ export default function App() {
 
   const handleBluffOrPitch = () => {
     if (!currentEncounter || currentEncounter.outcome !== 'ACTIVE') return;
-    const { updatedEncounter, reputationDelta } =
+    const { updatedEncounter, reputationDelta, succeeded } =
       applyBluffOrPitchTactic(currentEncounter);
     if (updatedEncounter.outcome === 'WALKED_OUT') {
       soundFX.playAngryLeave();
       setShakeTrigger((n) => n + 1);
-      pushFeedback('Blöf Tutmadı · Müşteri Kalktı!', 'negative');
-    } else if (
-      updatedEncounter.mood === 'annoyed' ||
-      updatedEncounter.mood === 'angry'
-    ) {
+      pushFeedback(
+        currentEncounter.type === 'SELLER'
+          ? 'Blöf Yakalandı · Müşteri Kalktı!'
+          : 'Abartılı Övgü Geri Tepti · Müşteri Kalktı!',
+        'negative'
+      );
+    } else if (!succeeded) {
       soundFX.playCustomerAngry();
       setShakeTrigger((n) => n + 1);
-      pushFeedback('Hamle Geri Tepti', 'negative');
+      pushFeedback(
+        currentEncounter.type === 'SELLER'
+          ? 'Blöf Tutmadı · Fiyat Geri Çekildi!'
+          : 'Övgü İnandırıcı Bulunmadı!',
+        'negative'
+      );
     } else {
       soundFX.playLeverage();
       pushFeedback(
         currentEncounter.type === 'SELLER'
-          ? 'Blöf Tuttu! Fiyat Kırıldı'
-          : 'Güven Verildi! Teklif Arttı',
+          ? 'Blöf Tuttu! Fiyat Biraz Kırıldı'
+          : 'Güven Verildi! Teklif Biraz Arttı',
         'positive'
       );
     }
@@ -1577,25 +1887,57 @@ export default function App() {
     ) {
       return;
     }
-    const { updatedEncounter, reputationDelta } = applyLegacyDialogueTactic(
+    const { updatedEncounter, reputationDelta, succeeded } = applyLegacyDialogueTactic(
       currentEncounter,
       shop.legacyPath
     );
     const legacyInfo = LEGACY_PATHS[shop.legacyPath];
-    soundFX.playScanOk();
-    pushFeedback(`${legacyInfo.dialogueName} Etkili Oldu!`, 'positive');
+    if (updatedEncounter.outcome === 'WALKED_OUT') {
+      soundFX.playAngryLeave();
+      setShakeTrigger((n) => n + 1);
+      pushFeedback('Baskı Geri Tepti · Müşteri Kalktı!', 'negative');
+    } else if (!succeeded) {
+      soundFX.playCustomerAngry();
+      setShakeTrigger((n) => n + 1);
+      pushFeedback(`${legacyInfo.dialogueName} İkna Etmedi!`, 'negative');
+    } else {
+      soundFX.playScanOk();
+      pushFeedback(`${legacyInfo.dialogueName} Etkili Oldu!`, 'positive');
+    }
 
     setShop((prev) => {
       const nextQueue = [...prev.dailyQueue];
       nextQueue[prev.currentQueueIndex] = updatedEncounter;
       const nextRep = Math.max(1, Math.min(5, prev.reputation + reputationDelta));
+      const nextReviews =
+        updatedEncounter.outcome === 'WALKED_OUT'
+          ? [
+              generateCustomerReview(prev.day, updatedEncounter, prev.legacyPath),
+              ...prev.reviews,
+            ].slice(0, 12)
+          : prev.reviews;
       return {
         ...prev,
         reputation: nextRep,
+        dealStreak:
+          updatedEncounter.outcome === 'WALKED_OUT' ? 0 : prev.dealStreak,
         dailyQueue: nextQueue,
+        reviews: nextReviews,
+        neighborhoodGossip:
+          updatedEncounter.outcome === 'WALKED_OUT'
+            ? updateNeighborhoodGossip(
+                prev.neighborhoodGossip,
+                -1,
+                prev.day,
+                updatedEncounter.customerName
+              )
+            : prev.neighborhoodGossip,
         todayStats: {
           ...prev.todayStats,
           reputationDelta: prev.todayStats.reputationDelta + reputationDelta,
+          dealsLost:
+            prev.todayStats.dealsLost +
+            (updatedEncounter.outcome === 'WALKED_OUT' ? 1 : 0),
         },
       };
     });
@@ -1622,7 +1964,11 @@ export default function App() {
     updateCurrentEncounter((enc) => applyPosInstallmentTactic(enc, plan.days));
   };
 
-  const handleResolveWarranty = (choice: 'REPAIR' | 'REFUND' | 'REJECT') => {
+  const finalizeWarrantyResolution = (
+    choice: 'REPAIR' | 'REFUND' | 'REJECT',
+    repairQuality?: RepairQuality,
+    qcPassed?: boolean
+  ) => {
     if (
       !currentEncounter ||
       currentEncounter.type !== 'WARRANTY_CLAIM' ||
@@ -1638,16 +1984,31 @@ export default function App() {
     if (choice === 'REFUND' && shop.cash < refundCost) return;
 
     const cost = choice === 'REPAIR' ? repairCost : choice === 'REFUND' ? refundCost : 0;
-    const repDelta = choice === 'REPAIR' ? 0.25 : choice === 'REFUND' ? 0.08 : -0.35;
+    const repDelta =
+      choice === 'REPAIR'
+        ? repairQuality === 'MASTER' && qcPassed
+          ? 0.32
+          : repairQuality === 'MASTER'
+          ? 0.28
+          : repairQuality === 'ROUGH'
+          ? 0.08
+          : 0.22
+        : choice === 'REFUND'
+        ? 0.08
+        : -0.35;
     const playerMsg =
       choice === 'REPAIR'
-        ? 'Malımızın arkasındayız kardeşim! Parçasını ücretsiz değiştirip hemen test edip veriyorum.'
+        ? repairQuality === 'MASTER'
+          ? 'Malımızın arkasındayız kardeşim! Tezgâhta usta işçiliğiyle sıfırdan onardım, son kontrolleri de tamam.'
+          : 'Malımızın arkasındayız kardeşim! Tezgâhta parçasını ücretsiz değiştirip test ettim.'
         : choice === 'REFUND'
         ? 'Mağdur olmanı istemem, tamir masrafına karşılık kısmi nakit iadesi yapıyorum.'
         : 'Baktım cihaz darbe almış, bu kullanıcı hatası. Garanti kapsamına girmez!';
     const customerMsg =
       choice === 'REPAIR'
-        ? 'Helal olsun usta, esnaf dediğin böyle olur! Bundan sonra tüm eş dostu sana yönlendireceğim!'
+        ? repairQuality === 'ROUGH'
+          ? 'Sağ olasın usta ama biraz aceleye gelmiş gibi duruyor, inşallah tekrar sorun çıkarmaz.'
+          : 'Helal olsun usta, gözümün önünde tezgâhta tertemiz hallettin! Bundan sonra tüm eş dostu sana yönlendireceğim!'
         : choice === 'REFUND'
         ? 'Eyvallah abi, en azından yarı yolda bırakmadın. Teşekkür ederim.'
         : 'Yazıklar olsun! Pasajdaki herkese ve internete bu rezaleti yazacağım!';
@@ -1660,7 +2021,7 @@ export default function App() {
       soundFX.playRepair();
       pushFeedback(
         choice === 'REPAIR'
-          ? `Ücretsiz Onarım Yapıldı (+0.25★ İtibar)`
+          ? `Tezgâhta Ücretsiz Garanti Onarımı Tamam (+${repDelta.toFixed(2)}★ İtibar)`
           : `Kısmi İade Yapıldı (+0.08★ İtibar)`,
         'positive'
       );
@@ -1751,6 +2112,32 @@ export default function App() {
     });
   };
 
+  const handleResolveWarranty = (choice: 'REPAIR' | 'REFUND' | 'REJECT') => {
+    if (
+      !currentEncounter ||
+      currentEncounter.type !== 'WARRANTY_CLAIM' ||
+      currentEncounter.outcome !== 'ACTIVE'
+    ) {
+      return;
+    }
+    if (choice === 'REPAIR') {
+      const repairCost = currentEncounter.warrantyRepairCost ?? 1000;
+      if (shop.cash < repairCost) return;
+      soundFX.playClick();
+      const faultDefect: DefectId =
+        currentEncounter.warrantyDefectId ?? 'screen_crack';
+      setMiniRepairJob({
+        mode: 'WARRANTY',
+        phone: currentEncounter.device,
+        defectIds: [faultDefect],
+        cost: repairCost,
+        partQuality: 'GENUINE_SERVICE',
+      });
+      return;
+    }
+    finalizeWarrantyResolution(choice);
+  };
+
   const handleStampWarrantyCertificate = (recordId: string) => {
     soundFX.playScanOk();
     pushFeedback(
@@ -1807,10 +2194,10 @@ export default function App() {
     }
 
     const succeeded =
-      mode === 'CLEAN_ROOM'
-        ? true
-        : typeof forcedSuccess === 'boolean'
+      typeof forcedSuccess === 'boolean'
         ? forcedSuccess
+        : mode === 'CLEAN_ROOM'
+        ? Math.random() < 0.94
         : Math.random() < job.softwareSuccessRate;
     const perfectTip =
       succeeded && meta?.perfectSync
@@ -2032,6 +2419,14 @@ export default function App() {
           },
         };
         nextState = applyXpGain(nextState, finalPrice < fairVal ? 35 : 22);
+        const fullyInspectedSeller =
+          updatedEncounter.device.inspected.screen &&
+          updatedEncounter.device.inspected.battery &&
+          updatedEncounter.device.inspected.imei &&
+          updatedEncounter.device.inspected.hardware;
+        if (fullyInspectedSeller) {
+          nextState = applyQuestProgress(nextState, 'CLEAN_INSPECT_DEALS', 1);
+        }
         return finalPrice < fairVal
           ? applyQuestProgress(nextState, 'BUY_BARGAIN', 1)
           : nextState;
@@ -2363,6 +2758,16 @@ export default function App() {
         nextState = applyQuestProgress(nextState, 'SELL_PHONE', 1);
         if (isTradeIn) {
           nextState = applyQuestProgress(nextState, 'COMPLETE_TRADE_IN', 1);
+          const td = updatedEncounter.tradeInDevice;
+          if (
+            td &&
+            td.inspected.screen &&
+            td.inspected.battery &&
+            td.inspected.imei &&
+            td.inspected.hardware
+          ) {
+            nextState = applyQuestProgress(nextState, 'CLEAN_INSPECT_DEALS', 1);
+          }
         }
         nextState = advanceDramaProgress(nextState, 'SELL_PHONES', 1);
         if (profit + adBoost.extraCash > 0) {
@@ -2562,7 +2967,7 @@ export default function App() {
             ...prev.reviews,
           ].slice(0, 12)
         : prev.reviews;
-      return {
+      let nextState: ShopState = {
         ...prev,
         reputation: nextRep,
         dealStreak: result.walkedOut ? 0 : prev.dealStreak,
@@ -2574,8 +2979,78 @@ export default function App() {
           dealsLost: prev.todayStats.dealsLost + (result.walkedOut ? 1 : 0),
         },
       };
+      if (result.walkedOut) {
+        nextState = resetRepairNoLossQuests(nextState);
+      }
+      return nextState;
     });
   };
+
+  const handleCustomerWaitTick = useCallback((decayAmount: number) => {
+    setShop((prev) => {
+      const enc = prev.dailyQueue[prev.currentQueueIndex];
+      if (!enc || enc.outcome !== 'ACTIVE' || enc.patience <= 0) return prev;
+      const nextPatience = Math.max(0, enc.patience - decayAmount);
+      if (nextPatience === enc.patience) return prev;
+      const nextQueue = [...prev.dailyQueue];
+      nextQueue[prev.currentQueueIndex] = {
+        ...enc,
+        patience: nextPatience,
+        mood: nextPatience <= 20 ? 'angry' : nextPatience <= 42 ? 'annoyed' : enc.mood,
+      };
+      return { ...prev, dailyQueue: nextQueue };
+    });
+  }, []);
+
+  const handleCustomerWaitTimeout = useCallback(() => {
+    soundFX.playAngryLeave();
+    setShakeTrigger((n) => n + 1);
+    pushFeedback(
+      bi(
+        'Müşteri çok beklediği için ayrıldı (-0.12★ İtibar)!',
+        'Customer left after waiting too long (-0.12★ Rep)!'
+      ),
+      'negative'
+    );
+    setShop((prev) => {
+      const enc = prev.dailyQueue[prev.currentQueueIndex];
+      if (!enc || enc.outcome !== 'ACTIVE') return prev;
+      const repDelta = -0.12;
+      const timedOutEnc = {
+        ...enc,
+        patience: 0,
+        mood: 'angry' as const,
+        moodScore: 0,
+        outcome: 'WALKED_OUT' as const,
+        messages: [
+          ...enc.messages,
+          {
+            id: `wait_out_${Date.now()}`,
+            speaker: 'customer' as const,
+            text: 'Çok beklettin usta, vaktim yok başka dükkana gidiyorum!',
+            tone: 'danger' as const,
+          },
+        ],
+      };
+      const nextQueue = [...prev.dailyQueue];
+      nextQueue[prev.currentQueueIndex] = timedOutEnc;
+      const nextRep = Math.max(1, Math.min(5, prev.reputation + repDelta));
+      const review = generateCustomerReview(prev.day, timedOutEnc, prev.legacyPath);
+      const nextState: ShopState = {
+        ...prev,
+        reputation: nextRep,
+        dealStreak: 0,
+        dailyQueue: nextQueue,
+        reviews: [review, ...prev.reviews].slice(0, 12),
+        todayStats: {
+          ...prev.todayStats,
+          reputationDelta: prev.todayStats.reputationDelta + repDelta,
+          dealsLost: prev.todayStats.dealsLost + 1,
+        },
+      };
+      return resetRepairNoLossQuests(nextState);
+    });
+  }, [bi, pushFeedback]);
 
   const handleAcceptCurrentPrice = () => {
     if (!currentEncounter || currentEncounter.outcome !== 'ACTIVE') return;
@@ -2629,21 +3104,45 @@ export default function App() {
       shop.staff,
       shop.staffLevels
     );
-    const netProfit = netPayout - partCost;
+    const isQuickExpress = extraExpressFee > 0;
+    const repairAccident = evaluateRepairAccident({
+      isQuickRepair: isQuickExpress,
+      missingPartsCount: stockCalc.missingStockCount,
+      partQuality,
+      upgrades: shop.upgrades,
+      legacyPath: shop.legacyPath,
+      referenceValue: totalPayout,
+      isCustomerDevice: true,
+    });
+    const resolvedQuality: RepairQuality = repairAccident.happened
+      ? 'ROUGH'
+      : quality;
+    const accidentPenalty = repairAccident.happened ? repairAccident.penaltyCost : 0;
+    const accidentRep = repairAccident.happened ? repairAccident.repPenalty : 0;
+    const netProfit = netPayout - partCost - accidentPenalty;
 
-    soundFX.playCashRegister();
-    pushFeedback(
-      quality === 'ROUGH'
-        ? `+${formatTRY(netProfit)} · Onarım Tamam (Dikkat: Kaba İşçilik — Geri Dönüş Riski!)`
-        : qcPassed
-        ? `+${formatTRY(netProfit)} · Test Edildi ✓ (+${formatTRY(qcBonus)} QC · ${partSpec.shortTr})!`
-        : stockCalc.usedStockCount > 0
-        ? `+${formatTRY(netProfit)} · Stok Parçasıyla Servis Tamam (${partSpec.shortTr})!`
-        : extraExpressFee > 0
-        ? `+${formatTRY(netProfit)} · Hızlı Onarım Tamam (${partSpec.shortTr})!`
-        : `+${formatTRY(netProfit)} · Acil Servis Tamam (-${formatTRY(saleTax)} vergi)!`,
-      quality === 'ROUGH' ? 'amber' : 'positive'
-    );
+    if (repairAccident.happened) {
+      soundFX.playScanDefect();
+      setShakeTrigger((n) => n + 1);
+      pushFeedback(
+        lang === 'en' ? repairAccident.noteEn : repairAccident.noteTr,
+        'negative'
+      );
+    } else {
+      soundFX.playCashRegister();
+      pushFeedback(
+        resolvedQuality === 'ROUGH'
+          ? `+${formatTRY(netProfit)} · Onarım Tamam (Dikkat: Kaba İşçilik — Geri Dönüş Riski!)`
+          : qcPassed
+          ? `+${formatTRY(netProfit)} · Test Edildi ✓ (+${formatTRY(qcBonus)} QC · ${partSpec.shortTr})!`
+          : stockCalc.usedStockCount > 0
+          ? `+${formatTRY(netProfit)} · Stok Parçasıyla Servis Tamam (${partSpec.shortTr})!`
+          : extraExpressFee > 0
+          ? `+${formatTRY(netProfit)} · Hızlı Onarım Tamam (${partSpec.shortTr})!`
+          : `+${formatTRY(netProfit)} · Acil Servis Tamam (-${formatTRY(saleTax)} vergi)!`,
+        resolvedQuality === 'ROUGH' ? 'amber' : 'positive'
+      );
+    }
 
     setShop((prev) => {
       const nextQueue = [...prev.dailyQueue];
@@ -2652,17 +3151,18 @@ export default function App() {
         outcome: 'DEAL_CLOSED',
         finalPrice: totalPayout,
         profitDelta: netProfit,
-        mood: quality === 'ROUGH' ? 'calm' : 'happy',
+        mood: resolvedQuality === 'ROUGH' ? 'calm' : 'happy',
         messages: [
           ...currentEncounter.messages,
           {
             id: `exp_${Date.now()}`,
             speaker: 'customer',
-            text:
-              bonusTip + qcBonus > 0
-                ? `${DEAL_ACCEPTED_LINES.EXPRESS_REPAIR[0]} ${qcPassed ? 'Teslim öncesi testi gözümün önünde yapman çok güven verdi, ' : ''}+${formatTRY(bonusTip + qcBonus)} bahşiş de benden!`
-                : DEAL_ACCEPTED_LINES.EXPRESS_REPAIR[0],
-            tone: 'positive',
+            text: repairAccident.happened
+              ? 'Usta işlem sırasında parça hasar görmüş, tazminat kestin ama bir dahakine dikkat et!'
+              : bonusTip + qcBonus > 0
+              ? `${DEAL_ACCEPTED_LINES.EXPRESS_REPAIR[0]} ${qcPassed ? 'Teslim öncesi testi gözümün önünde yapman çok güven verdi, ' : ''}+${formatTRY(bonusTip + qcBonus)} bahşiş de benden!`
+              : DEAL_ACCEPTED_LINES.EXPRESS_REPAIR[0],
+            tone: repairAccident.happened ? 'danger' : 'positive',
           },
         ],
       };
@@ -2676,10 +3176,10 @@ export default function App() {
       // Schedule realistic 3-5 day customer repair comeback based on repair quality & part quality!
       let comebackDay: number | undefined;
       const riskAdj = partSpec.comebackRiskDelta;
-      if (quality === 'ROUGH' && Math.random() < Math.min(0.95, 0.72 + riskAdj)) {
+      if (resolvedQuality === 'ROUGH' && Math.random() < Math.min(0.95, 0.72 + riskAdj)) {
         comebackDay = prev.day + 3 + Math.floor(Math.random() * 3);
       } else if (
-        quality === 'STANDARD' &&
+        resolvedQuality === 'STANDARD' &&
         Math.random() < Math.max(0.02, 0.26 + riskAdj)
       ) {
         comebackDay = prev.day + 4 + Math.floor(Math.random() * 2);
@@ -2703,10 +3203,10 @@ export default function App() {
           ...(currentEncounter.device.repairedPartOrigins ?? {}),
           ...expOrigins,
         },
-        lastRepairQuality: quality,
+        lastRepairQuality: resolvedQuality,
         partQualityUsed: partQuality,
         qcTested: qcPassed,
-        masterCrafted: quality === 'MASTER',
+        masterCrafted: resolvedQuality === 'MASTER',
       };
       const expWitty = buildWittyEsnafReportNote(repairedExpDevice);
 
@@ -2718,10 +3218,10 @@ export default function App() {
         deviceName: `${currentEncounter.device.brand} ${currentEncounter.device.model}`,
         salePrice: totalPayout,
         hadDefects: false,
-        wasHappy: quality !== 'ROUGH',
+        wasHappy: resolvedQuality !== 'ROUGH',
         warrantyResolved: false,
         repairedDefects: expDefects,
-        repairQuality: quality,
+        repairQuality: resolvedQuality,
         partQualityUsed: partQuality,
         wasOverseas: currentEncounter.device.imeiStatus === 'UNREGISTERED_OVERSEAS',
         comebackDay,
@@ -2745,13 +3245,15 @@ export default function App() {
 
       const prefBonus =
         currentEncounter.customerPreferredPart === partQuality ? 0.04 : 0;
-      const repGain = Math.max(
-        0.02,
-        (bonusTip > 0 ? 0.22 : quality === 'ROUGH' ? 0.04 : 0.12) +
-          partSpec.repBonus +
-          (qcPassed ? 0.04 : 0) +
-          prefBonus
-      );
+      const repGain = repairAccident.happened
+        ? accidentRep
+        : Math.max(
+            0.02,
+            (bonusTip > 0 ? 0.22 : resolvedQuality === 'ROUGH' ? 0.04 : 0.12) +
+              partSpec.repBonus +
+              (qcPassed ? 0.04 : 0) +
+              prefBonus
+          );
       const nextStreak = prev.dealStreak + 1;
       const adBoost = consume2xCashMultiplier(prev, Math.max(250, netPayout));
       if (adBoost.extraCash > 0) {
@@ -2764,10 +3266,11 @@ export default function App() {
       }
       let nextState: ShopState = {
         ...prev,
-        cash: prev.cash - partCost + netPayout + adBoost.extraCash,
+        cash: prev.cash - partCost - accidentPenalty + netPayout + adBoost.extraCash,
         reputation: Math.max(1, Math.min(5, prev.reputation + repGain)),
         dealStreak: nextStreak,
         bestDealStreak: Math.max(prev.bestDealStreak, nextStreak),
+        cleanRepairStreakToday: (prev.cleanRepairStreakToday ?? 0) + 1,
         discoveredSpecIds: discoverSpec(
           prev.discoveredSpecIds,
           currentEncounter.device.specId
@@ -2785,6 +3288,7 @@ export default function App() {
         todayStats: {
           ...prev.todayStats,
           repairSpend: prev.todayStats.repairSpend + partCost,
+          repairAccidentCost: (prev.todayStats.repairAccidentCost ?? 0) + accidentPenalty,
           serviceRevenue: prev.todayStats.serviceRevenue + totalPayout + adBoost.extraCash,
           salesTaxPaid: (prev.todayStats.salesTaxPaid ?? 0) + saleTax,
           reputationDelta: prev.todayStats.reputationDelta + repGain,
@@ -2792,6 +3296,7 @@ export default function App() {
       };
       nextState = applyXpGain(nextState, bonusTip >= 1000 ? 55 : 30);
       nextState = applyQuestProgress(nextState, 'REPAIR_PHONE', 1);
+      nextState = applyQuestProgress(nextState, 'REPAIR_NO_LOSS', 1);
       nextState = advanceDramaProgress(nextState, 'REPAIR_PHONES', 1);
       if (netProfit + adBoost.extraCash > 0) {
         nextState = advanceDramaProgress(
@@ -3872,7 +4377,22 @@ export default function App() {
       );
       return;
     }
-    const shippingFee = expressDelivery && !isPreOrder ? EXPRESS_PHONE_FEE : 0;
+    const dailyStockLeft = shop.dailyWholesaleStock?.[spec.id] ?? 1;
+    if (dailyStockLeft <= 0) {
+      soundFX.playScanDefect();
+      pushFeedback(
+        bi(
+          `${spec.brand} ${spec.model} günlük toptancı stoğu tükendi! Yarın yenilenecek.`,
+          `${spec.brand} ${spec.model} daily wholesale stock is sold out! Restocks tomorrow.`
+        ),
+        'amber'
+      );
+      return;
+    }
+    const useFastTicket =
+      expressDelivery && !isPreOrder && (shop.fastCargoTickets ?? 0) > 0;
+    const shippingFee =
+      expressDelivery && !isPreOrder && !useFastTicket ? EXPRESS_PHONE_FEE : 0;
     const totalCost = wholesaleCost + shippingFee;
     if (shop.cash < totalCost) return;
     soundFX.playCashRegister();
@@ -3880,12 +4400,17 @@ export default function App() {
     const matchingDist = BRAND_DISTRIBUTORS.find((d) =>
       d.brands.includes(spec.brand)
     );
+    const leadDays = getWholesaleLeadDays(spec.tier, isPreOrder);
 
     setShop((prev) => {
       const nextLoyalty = { ...(prev.distributorLoyalty ?? {}) };
       if (matchingDist) {
         nextLoyalty[matchingDist.id] = (nextLoyalty[matchingDist.id] ?? 0) + 1;
       }
+      const nextStockMap = {
+        ...(prev.dailyWholesaleStock ?? {}),
+        [spec.id]: Math.max(0, (prev.dailyWholesaleStock?.[spec.id] ?? 1) - 1),
+      };
 
       // If buying from an active Flash Wholesale Deal, decrement remaining stock!
       let nextFlash = prev.flashWholesaleDeal;
@@ -3914,6 +4439,10 @@ export default function App() {
         const nextState: ShopState = {
           ...prev,
           cash: prev.cash - totalCost,
+          fastCargoTickets: useFastTicket
+            ? Math.max(0, (prev.fastCargoTickets ?? 0) - 1)
+            : prev.fastCargoTickets ?? 0,
+          dailyWholesaleStock: nextStockMap,
           inventory: [newPhone, ...prev.inventory],
           distributorLoyalty: nextLoyalty,
           flashWholesaleDeal: nextFlash,
@@ -3925,7 +4454,6 @@ export default function App() {
         };
         return applyXpGain(nextState, 18);
       } else {
-        const leadDays = isPreOrder ? 2 : 1;
         const cargoOrder: PendingWholesaleOrder = {
           id: `wh_ph_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
           kind: 'PHONE',
@@ -3941,6 +4469,7 @@ export default function App() {
         const nextState: ShopState = {
           ...prev,
           cash: prev.cash - totalCost,
+          dailyWholesaleStock: nextStockMap,
           pendingWholesaleOrders: [...(prev.pendingWholesaleOrders ?? []), cargoOrder],
           distributorLoyalty: nextLoyalty,
           flashWholesaleDeal: nextFlash,
@@ -3956,10 +4485,12 @@ export default function App() {
 
     pushFeedback(
       isPreOrder
-        ? `📦 Ön Sipariş Kilitlendi: Sıfır ${spec.brand} ${spec.model} (${formatTRY(wholesaleCost)}) — 2 günde teslim!`
+        ? `📦 Ön Sipariş Kilitlendi: Sıfır ${spec.brand} ${spec.model} (${formatTRY(wholesaleCost)}) — ${leadDays} günde teslim!`
         : expressDelivery
-        ? `-${formatTRY(totalCost)} · Sıfır ${spec.brand} ${spec.model} Hemen Geldi!`
-        : `-${formatTRY(totalCost)} · Sıfır ${spec.brand} ${spec.model} Kargoya Verildi (1 Gün)!`,
+        ? useFastTicket
+          ? `🎫 Hızlı Kargo Bileti · -${formatTRY(totalCost)} · Sıfır ${spec.brand} ${spec.model} Hemen Geldi!`
+          : `-${formatTRY(totalCost)} · Sıfır ${spec.brand} ${spec.model} Hemen Geldi!`
+        : `-${formatTRY(totalCost)} · Sıfır ${spec.brand} ${spec.model} Kargoya Verildi (${leadDays} Gün)!`,
       'positive'
     );
   };
@@ -4241,6 +4772,12 @@ export default function App() {
       const rawRent = getDailyRent(stateAfterFinalStaff.day, stateAfterFinalStaff.shopTier);
       const rentDiscountPct = Math.max(0, Math.min(0.6, stateAfterFinalStaff.todayRentDiscountPct ?? 0));
       const rent = Math.round(rawRent * (1 - rentDiscountPct));
+      const utilityBill = getDailyUtilityBill(
+        stateAfterFinalStaff.day,
+        stateAfterFinalStaff.shopTier,
+        stateAfterFinalStaff.upgrades.length,
+        stateAfterFinalStaff.branches.length
+      );
       const wages = getDailyStaffWages(stateAfterFinalStaff.staff);
       const techWork = applyMasterTechEndOfDay(stateAfterFinalStaff);
       const passiveAcc = simulateEndOfDayAccessorySales(stateAfterFinalStaff);
@@ -4256,6 +4793,7 @@ export default function App() {
         passiveAccTax +
         empireEod.branchIncome -
         rent -
+        utilityBill -
         wages -
         techWork.cost -
         empireEod.loanPayments;
@@ -4286,6 +4824,7 @@ export default function App() {
         const finalStats = {
           ...prev.todayStats,
           rentCost: rent,
+          utilityBillsCost: utilityBill,
           staffWages: wages,
           serviceRevenue:
             prev.todayStats.serviceRevenue + finalStaffTick.completedPayoutGross,
@@ -4309,6 +4848,11 @@ export default function App() {
           nextRepAfterTax,
           nextCash
         );
+        const qualifiedProfitHighRep =
+          historyEntry.netCashFlow > 0 && nextRepAfterTax >= 4.5;
+        const nextProfitHighRepStreak = qualifiedProfitHighRep
+          ? (prev.consecutiveProfitHighRepDays ?? 0) + 1
+          : 0;
         const filteredHistory = prev.history.filter(
           (entry) => entry.day !== prev.day
         );
@@ -4343,10 +4887,22 @@ export default function App() {
           }, 260);
         }
 
+        const syncedWeeklyChallenges = (prev.weeklyChallenges ?? []).map((q) => {
+          if (q.kind !== 'PROFIT_STREAK_HIGH_REP' || q.claimed || q.progress >= q.target) {
+            return q;
+          }
+          return {
+            ...q,
+            progress: Math.min(q.target, nextProfitHighRepStreak),
+          };
+        });
+
         let nextState: ShopState = {
           ...prev,
           cash: nextCash,
           reputation: nextRepAfterTax,
+          consecutiveProfitHighRepDays: nextProfitHighRepStreak,
+          weeklyChallenges: syncedWeeklyChallenges,
           inventory: techWork.updatedInventory,
           staffRepairQueue: finalStaffTick.updatedQueue,
           accessories: passiveAcc.updatedAccessories,
@@ -4539,6 +5095,13 @@ export default function App() {
           );
         }
       }
+      const marketFluct = generateDailyMarketFluctuation();
+      const marketSwingAlerts =
+        Math.abs(marketFluct.wholesalePct) >= 8 || Math.abs(marketFluct.sparePartPct) >= 8
+          ? [
+              `PİYASA DALGALANMASI: Toptan telefon alışları ${marketFluct.wholesalePct > 0 ? `+${marketFluct.wholesalePct}` : marketFluct.wholesalePct}%, yedek parça ${marketFluct.sparePartPct > 0 ? `+${marketFluct.sparePartPct}` : marketFluct.sparePartPct}% güncellendi!`,
+            ]
+          : [];
       const nextBase: ShopState = {
         ...prev,
         day: nextDay,
@@ -4550,6 +5113,10 @@ export default function App() {
         fxRate: fxTick.fxRate,
         fxPrevRate: fxTick.fxPrevRate,
         fxHistory: fxTick.fxHistory,
+        dailyWholesalePriceMult: marketFluct.wholesaleMult,
+        dailySparePartPriceMult: marketFluct.sparePartMult,
+        dailyWholesaleStock: generateDailyWholesaleStock(timers.shopTier),
+        cleanRepairStreakToday: 0,
         wholesaleCreditTabs: timers.wholesaleCreditTabs,
         specialOrders: nextSpecialOrders,
         corporateOrders: nextCorporateOrders,
@@ -4567,6 +5134,7 @@ export default function App() {
         pendingProjects: timers.pendingProjects,
         pendingWholesaleOrders: timers.pendingWholesaleOrders,
         accessories: timers.accessories,
+        spareParts: timers.spareParts,
         inventory: timers.inventory,
         soldHistory: timers.soldHistory,
         discoveredSpecIds: nextDiscovered,
@@ -4574,6 +5142,7 @@ export default function App() {
           ...criticalAlerts,
           ...carriedTaxAlerts,
           ...fxAlerts,
+          ...marketSwingAlerts,
           ...orderAlerts,
           ...supplyAlerts,
           ...regularTimerNotifs,
@@ -4618,7 +5187,13 @@ export default function App() {
               ),
         weeklyCycleNumber: getWeeklyCycleInfo(nextDay).weekNumber,
         currentQueueIndex: 0,
-        todayStats: createEmptyDayStats(nextDay, timers.shopTier, prev.staff),
+        todayStats: createEmptyDayStats(
+          nextDay,
+          timers.shopTier,
+          prev.staff,
+          timers.upgrades.length,
+          timers.branches.length
+        ),
       };
       if (getWeeklyCycleInfo(nextDay).weekNumber !== (prev.weeklyCycleNumber ?? 1)) {
         nextBase.morningNotifications = [
@@ -4816,21 +5391,46 @@ export default function App() {
     quality: RepairQuality = masterCrafted ? 'MASTER' : 'STANDARD',
     usedParts?: Partial<Record<SparePartId, number>>,
     partQuality: PartQualityTier = 'OEM_PULLED',
-    qcPassed = false
+    qcPassed = false,
+    isQuickRepair = false,
+    missingStockCount = 0
   ) => {
     if (defectIds.length === 0) return;
-    const effectiveMaster = masterCrafted;
+    const targetPhone = shop.inventory.find((p) => p.uid === phoneUid);
+    const repairAccident = evaluateRepairAccident({
+      isQuickRepair,
+      missingPartsCount: missingStockCount,
+      partQuality,
+      upgrades: shop.upgrades,
+      legacyPath: shop.legacyPath,
+      referenceValue: targetPhone?.baseValue ?? Math.max(4000, cost * 3),
+      isCustomerDevice: false,
+    });
+    const resolvedQuality: RepairQuality = repairAccident.happened ? 'ROUGH' : quality;
+    const effectiveMaster = repairAccident.happened ? false : masterCrafted;
+    const accidentPenalty = repairAccident.happened ? repairAccident.penaltyCost : 0;
+    const accidentRep = repairAccident.happened ? repairAccident.repPenalty : 0;
     const craftPct = getMasterCraftBonusPercent(shop.upgrades);
     const partSpec = PART_QUALITY_SPECS[partQuality];
-    soundFX.playRepair();
-    pushFeedback(
-      effectiveMaster
-        ? `${cost === 0 ? 'Stoktan' : `-${formatTRY(cost)}`} · Usta İşi (+%${craftPct}) · ${partSpec.shortTr}${qcPassed ? ' · Test ✓' : ''}`
-        : quality === 'ROUGH'
-        ? `${cost === 0 ? 'Stoktan' : `-${formatTRY(cost)}`} · Onarıldı (Kaba İşçilik · Geri Dönüş Riski!)`
-        : `${cost === 0 ? 'Stoktan' : `-${formatTRY(cost)}`} · ${defectIds.length} Arıza Onarıldı (${partSpec.shortTr}${qcPassed ? ' · Test ✓' : ''})`,
-      quality === 'ROUGH' ? 'amber' : 'positive'
-    );
+
+    if (repairAccident.happened) {
+      soundFX.playScanDefect();
+      setShakeTrigger((n) => n + 1);
+      pushFeedback(
+        lang === 'en' ? repairAccident.noteEn : repairAccident.noteTr,
+        'negative'
+      );
+    } else {
+      soundFX.playRepair();
+      pushFeedback(
+        effectiveMaster
+          ? `${cost === 0 ? 'Stoktan' : `-${formatTRY(cost)}`} · Usta İşi (+%${craftPct}) · ${partSpec.shortTr}${qcPassed ? ' · Test ✓' : ''}`
+          : resolvedQuality === 'ROUGH'
+          ? `${cost === 0 ? 'Stoktan' : `-${formatTRY(cost)}`} · Onarıldı (Kaba İşçilik · Geri Dönüş Riski!)`
+          : `${cost === 0 ? 'Stoktan' : `-${formatTRY(cost)}`} · ${defectIds.length} Arıza Onarıldı (${partSpec.shortTr}${qcPassed ? ' · Test ✓' : ''})`,
+        resolvedQuality === 'ROUGH' ? 'amber' : 'positive'
+      );
+    }
 
     setShop((prev) => {
       const fixedBattery =
@@ -4859,9 +5459,9 @@ export default function App() {
           defects: nextDefects,
           repairedDefects: [...phone.repairedDefects, ...defectIds],
           repairedPartOrigins: nextOrigins,
-          repairSpend: phone.repairSpend + cost,
+          repairSpend: phone.repairSpend + cost + accidentPenalty,
           masterCrafted: phone.masterCrafted || effectiveMaster,
-          lastRepairQuality: quality,
+          lastRepairQuality: resolvedQuality,
           partQualityUsed: partQuality,
           qcTested: Boolean(phone.qcTested) || qcPassed,
           batteryHealth: fixedBattery ? 100 : phone.batteryHealth,
@@ -4891,13 +5491,17 @@ export default function App() {
 
       let nextState: ShopState = {
         ...prev,
-        cash: prev.cash - cost,
+        cash: prev.cash - cost - accidentPenalty,
+        reputation: Math.max(1, Math.min(5, prev.reputation + accidentRep)),
+        cleanRepairStreakToday: (prev.cleanRepairStreakToday ?? 0) + 1,
         inventory: nextInv,
         spareParts: nextSpareParts,
         totalPhonesRepaired: prev.totalPhonesRepaired + 1,
         todayStats: {
           ...prev.todayStats,
           repairSpend: prev.todayStats.repairSpend + cost,
+          repairAccidentCost: (prev.todayStats.repairAccidentCost ?? 0) + accidentPenalty,
+          reputationDelta: prev.todayStats.reputationDelta + accidentRep,
         },
       };
       nextState = applyXpGain(
@@ -4907,6 +5511,7 @@ export default function App() {
           (qcPassed ? 10 : 0)
       );
       nextState = applyQuestProgress(nextState, 'REPAIR_PHONE', 1);
+      nextState = applyQuestProgress(nextState, 'REPAIR_NO_LOSS', 1);
       return advanceDramaProgress(nextState, 'REPAIR_PHONES', 1);
     });
   };
@@ -4932,6 +5537,7 @@ export default function App() {
           baseCost: 0,
           usedParts: {} as Partial<Record<SparePartId, number>>,
           usedStockCount: 0,
+          missingStockCount: 0,
         }
       : getRepairCostWithStock(
           defectIds,
@@ -4965,7 +5571,9 @@ export default function App() {
       'STANDARD',
       stockCalc.usedParts,
       partQuality,
-      false
+      false,
+      !external,
+      external ? 0 : stockCalc.missingStockCount
     );
   };
 
@@ -5144,7 +5752,9 @@ export default function App() {
         resolvedQuality,
         stockCalc.usedParts,
         resolvedPartQuality,
-        resolvedQc
+        resolvedQc,
+        false,
+        stockCalc.missingStockCount
       );
     } else if (job.mode === 'TICKET' && job.ticketId) {
       const ticket = (shop.repairTickets ?? []).find(
@@ -5194,6 +5804,8 @@ export default function App() {
           return advanceDramaProgress(nextState, 'REPAIR_PHONES', 1);
         });
       }
+    } else if (job.mode === 'WARRANTY') {
+      finalizeWarrantyResolution('REPAIR', resolvedQuality, resolvedQc);
     } else {
       const tip =
         resolvedQuality === 'MASTER'
@@ -6721,7 +7333,20 @@ export default function App() {
       );
       return;
     }
-    const shippingFee = expressDelivery ? EXPRESS_PHONE_FEE : 0;
+    const dailyStockLeft = shop.dailyWholesaleStock?.[spec.id] ?? 1;
+    if (dailyStockLeft <= 0) {
+      soundFX.playScanDefect();
+      pushFeedback(
+        bi(
+          `${spec.brand} ${spec.model} günlük toptancı stoğu tükendi!`,
+          `${spec.brand} ${spec.model} daily wholesale stock is sold out!`
+        ),
+        'amber'
+      );
+      return;
+    }
+    const useFastTicket = expressDelivery && (shop.fastCargoTickets ?? 0) > 0;
+    const shippingFee = expressDelivery && !useFastTicket ? EXPRESS_PHONE_FEE : 0;
     const totalDebt = wholesaleCost + shippingFee;
     const creditLimit = shop.wholesaleCreditLimit ?? 15000;
     const remaining = creditLimit - getWholesaleCreditUsed(tabs);
@@ -6739,6 +7364,7 @@ export default function App() {
 
     soundFX.playCashRegister();
     const dueDay = shop.day + 3;
+    const leadDays = getWholesaleLeadDays(spec.tier, false);
     const newTab: WholesaleCreditTab = {
       id: `senet_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       itemLabel: `Sıfır ${spec.brand} ${spec.model}`,
@@ -6762,6 +7388,10 @@ export default function App() {
       if (matchingDist) {
         nextLoyalty[matchingDist.id] = (nextLoyalty[matchingDist.id] ?? 0) + 1;
       }
+      const nextStockMap = {
+        ...(prev.dailyWholesaleStock ?? {}),
+        [spec.id]: Math.max(0, (prev.dailyWholesaleStock?.[spec.id] ?? 1) - 1),
+      };
       const nextTabs = [...(prev.wholesaleCreditTabs ?? []), newTab];
       if (expressDelivery) {
         const newPhone = generateBrandNewPhone(
@@ -6774,6 +7404,10 @@ export default function App() {
         return applyXpGain(
           {
             ...prev,
+            fastCargoTickets: useFastTicket
+              ? Math.max(0, (prev.fastCargoTickets ?? 0) - 1)
+              : prev.fastCargoTickets ?? 0,
+            dailyWholesaleStock: nextStockMap,
             inventory: [newPhone, ...prev.inventory],
             wholesaleCreditTabs: nextTabs,
             distributorLoyalty: nextLoyalty,
@@ -6788,12 +7422,13 @@ export default function App() {
         label: `Vadeli · Sıfır ${spec.brand} ${spec.model}`,
         specId: spec.id,
         wholesaleCost,
-        daysRemaining: 1,
-        totalDays: 1,
+        daysRemaining: leadDays,
+        totalDays: leadDays,
       };
       return applyXpGain(
         {
           ...prev,
+          dailyWholesaleStock: nextStockMap,
           pendingWholesaleOrders: [...(prev.pendingWholesaleOrders ?? []), cargoOrder],
           wholesaleCreditTabs: nextTabs,
           distributorLoyalty: nextLoyalty,
@@ -7434,6 +8069,45 @@ export default function App() {
     }));
   };
 
+  const handleTakeEmergencyLoan = () => {
+    if ((shop.activeLoans?.length ?? 0) >= 3) {
+      soundFX.playScanDefect();
+      pushFeedback(
+        bi(
+          'En fazla 3 aktif kredin olabilir! Önce mevcut borçlarını azalt.',
+          'Max 3 active loans allowed! Pay down existing debt first.'
+        ),
+        'negative'
+      );
+      return;
+    }
+    const offer = getEmergencyArtisanLoanOffer(shop.shopTier);
+    const terms = getEffectiveLoanTerms(
+      offer.principal,
+      offer.interestRate,
+      offer.termDays,
+      shop.staff,
+      shop.staffLevels
+    );
+    soundFX.playCashRegister();
+    pushFeedback(
+      `+${formatTRY(terms.effectivePrincipal)} · ${offer.name} Çekildi (${offer.termDays} gün × ${formatTRY(terms.dailyPayment)})`,
+      'amber'
+    );
+    const newLoan = {
+      id: `eloan_${Date.now()}`,
+      name: offer.name,
+      remainingBalance: terms.totalRepay,
+      dailyPayment: terms.dailyPayment,
+      daysLeft: offer.termDays,
+    };
+    setShop((prev) => ({
+      ...prev,
+      cash: prev.cash + terms.effectivePrincipal,
+      activeLoans: [...(prev.activeLoans ?? []), newLoan],
+    }));
+  };
+
   const handleRepayLoanEarly = (loanId: string) => {
     const loan = (shop.activeLoans ?? []).find((l) => l.id === loanId);
     if (!loan || shop.cash < loan.remainingBalance) return;
@@ -7604,6 +8278,7 @@ export default function App() {
           savedState={savedSnapshot}
           bannerBottomInset={adsRemoved ? 0 : bannerHeight}
           adsRemoved={adsRemoved}
+          cloudConnected={Boolean(cloudUser)}
           onStartNew={handleStartNew}
           onContinue={handleContinue}
           onOpenCompliance={(tab = 'SETTINGS', legal = 'privacy') => {
@@ -7613,6 +8288,10 @@ export default function App() {
           onOpenRemoveAds={() => {
             soundFX.playClick();
             setShowRemoveAdsModal(true);
+          }}
+          onOpenCloudSave={() => {
+            soundFX.playClick();
+            setShowCloudSaveModal(true);
           }}
           onOpenWhatsNew={() => {
             soundFX.playClick();
@@ -7644,10 +8323,28 @@ export default function App() {
         {showRemoveAdsModal && (
           <RemoveAdsModal
             adsRemoved={adsRemoved}
+            shopTier={(savedSnapshot ?? shop).shopTier}
+            ownedPermanentPacks={(savedSnapshot ?? shop).ownedIapPacks ?? []}
+            canDeliverConsumables={Boolean(savedSnapshot)}
+            onStorePackPurchased={handleStorePackPurchased}
+            onPermanentPacksSynced={handlePermanentPacksSynced}
             onEntitlementChanged={handleRemoveAdsEntitlementChanged}
             onClose={() => {
               soundFX.playClick();
               setShowRemoveAdsModal(false);
+            }}
+          />
+        )}
+        {showCloudSaveModal && (
+          <CloudSaveModal
+            cloudUser={cloudUser}
+            localShop={savedSnapshot}
+            cloudSummary={cloudSummary}
+            onCloudSummaryChange={setCloudSummary}
+            onRestoreCloudShop={handleRestoreCloudShop}
+            onClose={() => {
+              soundFX.playClick();
+              setShowCloudSaveModal(false);
             }}
           />
         )}
@@ -7692,30 +8389,33 @@ export default function App() {
     activeTab === 'EMPIRE';
 
   return (
-    <div className="h-dvh w-screen overflow-hidden flex flex-col bg-[#0F141B] text-slate-100 select-none">
-      {/* ERGONOMIC FIXED-PX GAME HUD HEADER: Progressive tabs keep Day 1 clean & uncluttered */}
-      <header className="relative z-30 flex-shrink-0 border-b border-white/10 bg-[#131A24] safe-px pt-[max(2px,env(safe-area-inset-top))] pb-[2px] min-h-[30px] [@media(min-height:560px)]:min-h-[36px] [@media(min-height:560px)]:pb-[3px] flex flex-nowrap items-center justify-between gap-[3px] md:gap-1.5 overflow-hidden">
-        <div className="flex items-center gap-[4px] lg:gap-1.5 min-w-0 flex-1 overflow-hidden">
-          <div className="hidden lg:flex items-center gap-1.5 flex-shrink-0">
+    <div className="h-dvh w-screen overflow-hidden flex flex-col bg-[#0E131A] text-slate-100 select-none">
+      {/* COMPACT ZERO-SCROLL LANDSCAPE GAME HUD HEADER */}
+      <header className="relative z-30 flex-shrink-0 border-b border-white/10 bg-[#121821]/95 backdrop-blur-md safe-px pt-[max(3px,env(safe-area-inset-top))] pb-[3px] min-h-[34px] [@media(min-height:560px)]:min-h-[40px] flex flex-nowrap items-center justify-between gap-1 overflow-hidden">
+        {/* Left: Compact Brand (xl+) + Always-Visible Landscape Navigation Tabs */}
+        <div className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden">
+          <div className="hidden xl:flex items-center gap-1.5 flex-shrink-0">
             <BrandLogo size="compact" />
-            {shop.shopName?.trim() && (
-              <button
-                type="button"
-                onClick={() => {
-                  soundFX.playClick();
-                  setScreen('PAUSED');
-                }}
-                title={bi('Dükkân adını değiştir', 'Rename shop')}
-                className="max-w-[128px] truncate rounded-md border border-amber-400/30 bg-amber-500/10 px-1.5 py-0.5 font-display text-[10px] font-extrabold text-amber-200 hover:bg-amber-500/20 cursor-pointer"
-              >
-                {displayShopName}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playClick();
+                setActiveTab('UPGRADES');
+              }}
+              title={bi(
+                `${displayShopName} · Kademe ${shop.shopTier}/6 · Vitrin ${listedCount}`,
+                `${displayShopName} · Tier ${shop.shopTier}/6 · Showcase ${listedCount}`
+              )}
+              className="inline-flex items-center gap-1 rounded-md border border-amber-400/25 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/20 cursor-pointer whitespace-nowrap"
+            >
+              <Store className="w-3 h-3 text-amber-400 shrink-0" />
+              <span className="max-w-[96px] truncate">{displayShopName}</span>
+            </button>
           </div>
 
           <nav
             aria-label="Dükkan bölümleri"
-            className="flex items-center gap-[2px] md:gap-[3px] lg:gap-1 rounded-lg bg-[#0D1219] p-[2px] border border-white/10 max-w-full overflow-hidden"
+            className="flex items-center gap-0.5 rounded-lg bg-[#0B1017] p-0.5 border border-white/10 max-w-full overflow-hidden"
           >
             <button
               type="button"
@@ -7723,13 +8423,13 @@ export default function App() {
                 soundFX.playClick();
                 setActiveTab('COUNTER');
               }}
-              className={`inline-flex items-center justify-center gap-[2px] md:gap-[3px] h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md px-1 sm:px-1.5 md:px-2 lg:px-2.5 text-[9px] sm:text-[9.5px] md:text-[10.5px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
+              className={`inline-flex items-center justify-center gap-1 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md px-1.5 md:px-2 text-[9px] md:text-[10.5px] font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
                 activeTab === 'COUNTER'
-                  ? 'bg-amber-500 text-slate-950'
-                  : 'text-slate-300 hover:text-slate-50 active:bg-white/10'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white active:bg-white/5'
               }`}
             >
-              <Users className="w-[10px] h-[10px] md:w-[11px] md:h-[11px] flex-shrink-0" />
+              <Users className="hidden md:block w-3 h-3 flex-shrink-0" />
               <span className="leading-none">{bi('Tezgah', 'Counter')}</span>
             </button>
 
@@ -7740,13 +8440,13 @@ export default function App() {
                 soundFX.playClick();
                 setActiveTab('WORKSHOP');
               }}
-              className={`relative inline-flex items-center justify-center gap-[2px] md:gap-[3px] h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md px-1 sm:px-1.5 md:px-2 lg:px-2.5 text-[9px] sm:text-[9.5px] md:text-[10.5px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
+              className={`inline-flex items-center justify-center gap-1 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md px-1.5 md:px-2 text-[9px] md:text-[10.5px] font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
                 activeTab === 'WORKSHOP'
-                  ? 'bg-amber-500 text-slate-950'
-                  : 'text-slate-300 hover:text-slate-50 active:bg-white/10'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white active:bg-white/5'
               }`}
             >
-              <Wrench className="w-[10px] h-[10px] md:w-[11px] md:h-[11px] flex-shrink-0" />
+              <Wrench className="hidden md:block w-3 h-3 flex-shrink-0" />
               <span className="leading-none">
                 {bi('Atölye', 'Workshop')}
                 {shop.inventory.length > 0 && `(${shop.inventory.length})`}
@@ -7762,13 +8462,13 @@ export default function App() {
                   setActiveTab('WHOLESALE');
                 }}
                 title={bi('Toptancı, Aksesuar & Sıfır Bayilik', 'Wholesale, Accessories & Flagship Supply')}
-                className={`inline-flex items-center justify-center gap-[2px] md:gap-[3px] h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md px-1 sm:px-1.5 md:px-2 lg:px-2.5 text-[9px] sm:text-[9.5px] md:text-[10.5px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
+                className={`inline-flex items-center justify-center gap-1 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md px-1.5 md:px-2 text-[9px] md:text-[10.5px] font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
                   activeTab === 'WHOLESALE'
-                    ? 'bg-amber-500 text-slate-950'
-                    : 'text-slate-300 hover:text-slate-50 active:bg-white/10'
+                    ? 'bg-amber-500 text-slate-950 shadow-sm'
+                    : 'text-slate-300 hover:text-white active:bg-white/5'
                 }`}
               >
-                <Package className="w-[10px] h-[10px] md:w-[11px] md:h-[11px] flex-shrink-0" />
+                <Package className="hidden md:block w-3 h-3 flex-shrink-0" />
                 <span className="leading-none">{bi('Toptan', 'Supply')}</span>
               </button>
             )}
@@ -7782,23 +8482,16 @@ export default function App() {
                   setActiveTab('EMPIRE');
                 }}
                 title={bi('Sarı İlan, İhale, Şube, Banka & Müze', 'Classifieds, Auctions, Branches, Bank & Museum')}
-                className={`relative inline-flex items-center justify-center gap-[2px] md:gap-[3px] h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md px-1 sm:px-1.5 md:px-2 lg:px-2.5 text-[9px] sm:text-[9.5px] md:text-[10.5px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
+                className={`relative inline-flex items-center justify-center gap-1 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md px-1.5 md:px-2 text-[9px] md:text-[10.5px] font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
                   activeTab === 'EMPIRE'
-                    ? 'bg-amber-500 text-slate-950'
-                    : 'text-slate-300 hover:text-slate-50 active:bg-white/10'
+                    ? 'bg-amber-500 text-slate-950 shadow-sm'
+                    : 'text-slate-300 hover:text-white active:bg-white/5'
                 }`}
               >
-                <Building2 className="w-[10px] h-[10px] md:w-[11px] md:h-[11px] flex-shrink-0" />
+                <Building2 className="hidden md:block w-3 h-3 flex-shrink-0" />
                 <span className="leading-none">{bi('Piyasa', 'Market')}</span>
-                {getWeekdayInfo(shop.day).isSunday && (
-                  <span className="hidden lg:inline font-mono text-[8.5px] font-extrabold rounded px-1 bg-emerald-400 text-slate-950">
-                    {bi('Kermes', 'Fair')}
-                  </span>
-                )}
                 {shop.weeklyTaxDue > 0 && (
-                  <span className="font-mono text-[8px] leading-none font-extrabold rounded px-0.5 bg-rose-500 text-white">
-                    !
-                  </span>
+                  <span className="ml-0.5 inline-flex h-1.5 w-1.5 rounded-full bg-rose-400" />
                 )}
               </button>
             )}
@@ -7811,19 +8504,21 @@ export default function App() {
                   soundFX.playClick();
                   setActiveTab('MISSIONS');
                 }}
-                className={`relative inline-flex items-center justify-center gap-[2px] md:gap-[3px] h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md px-1 sm:px-1.5 md:px-2 lg:px-2.5 text-[9px] sm:text-[9.5px] md:text-[10.5px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
+                className={`inline-flex items-center justify-center gap-1 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md px-1.5 md:px-2 text-[9px] md:text-[10.5px] font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
                   activeTab === 'MISSIONS'
-                    ? 'bg-amber-500 text-slate-950'
-                    : 'text-slate-300 hover:text-slate-50 active:bg-white/10'
+                    ? 'bg-amber-500 text-slate-950 shadow-sm'
+                    : 'text-slate-300 hover:text-white active:bg-white/5'
                 }`}
               >
-                <Target className="w-[10px] h-[10px] md:w-[11px] md:h-[11px] flex-shrink-0" />
-                <span className="leading-none">{bi('Görev', 'Quests')}</span>
-                {(claimableCount > 0 || !shop.dailyStreakClaimed) && (
-                  <span className="font-mono text-[8px] leading-none font-extrabold rounded px-0.5 bg-emerald-400 text-slate-950">
-                    +{claimableCount + (shop.dailyStreakClaimed ? 0 : 1)}
-                  </span>
-                )}
+                <Target className="hidden md:block w-3 h-3 flex-shrink-0" />
+                <span className="leading-none">
+                  {bi('Görev', 'Quests')}
+                  {(claimableCount > 0 || !shop.dailyStreakClaimed) && (
+                    <span className="ml-0.5 rounded bg-emerald-500 px-1 py-0.2 text-[8px] font-extrabold text-slate-950">
+                      {claimableCount + (shop.dailyStreakClaimed ? 0 : 1)}
+                    </span>
+                  )}
+                </span>
               </button>
             )}
 
@@ -7835,313 +8530,267 @@ export default function App() {
                 setActiveTab('UPGRADES');
               }}
               title={bi('Ekipman, Dükkan, Dekor, Ekip & Gardırop', 'Equipment, Shops, Decor, Staff & Wardrobe')}
-              className={`inline-flex items-center justify-center gap-[2px] md:gap-[3px] h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md px-1 sm:px-1.5 md:px-2 lg:px-2.5 text-[9px] sm:text-[9.5px] md:text-[10.5px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
+              className={`inline-flex items-center justify-center gap-1 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md px-1.5 md:px-2 text-[9px] md:text-[10.5px] font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
                 activeTab === 'UPGRADES'
-                  ? 'bg-amber-500 text-slate-950'
-                  : 'text-slate-300 hover:text-slate-50 active:bg-white/10'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm'
+                  : 'text-slate-300 hover:text-white active:bg-white/5'
               }`}
             >
-              <Sparkles className="w-[10px] h-[10px] md:w-[11px] md:h-[11px] flex-shrink-0" />
+              <Sparkles className="hidden md:block w-3 h-3 flex-shrink-0" />
               <span className="leading-none">{bi('Büyüt', 'Upgrade')}</span>
             </button>
           </nav>
         </div>
 
-        {/* Compact Tabular HUD Readouts — Day, Infinite Level, Cash & Pause Menu */}
-        <div className="flex items-center justify-end gap-[3px] md:gap-1.5 tabular-nums flex-shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              soundFX.playClick();
-              setActiveTab('UPGRADES');
-            }}
-            title={bi(
-              `Gün ${shop.day} · Sv.${shop.level} · Dükkan Kademesi ${shop.shopTier}/6`,
-              `Day ${shop.day} · Lv.${shop.level} · Shop Tier ${shop.shopTier}/6`
-            )}
-            className="inline-flex items-center gap-0.5 md:gap-1 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md border border-amber-400/30 bg-amber-500/10 px-1.5 lg:px-2 hover:bg-amber-500/20 transition-colors cursor-pointer flex-shrink-0 touch-manipulation text-[9.5px] md:text-[10.5px]"
-          >
-            <span
-              className={`font-mono font-extrabold whitespace-nowrap ${
-                getWeekdayInfo(shop.day).isSunday ? 'text-emerald-300' : 'text-amber-300'
-              }`}
-            >
-              <span className="lg:hidden">{bi(`G${shop.day}`, `D${shop.day}`)}</span>
-              <span className="hidden lg:inline">
-                {bi(
-                  `Gün ${shop.day} · ${getWeekdayInfo(shop.day).shortTr}`,
-                  `Day ${shop.day} · ${getWeekdayInfo(shop.day).shortEn}`
+        {/* Right: FX Ticker + Contextual Pills + Stats Badges + Store + Pause */}
+        <div className="flex items-center justify-end gap-0.5 md:gap-1 tabular-nums flex-shrink-0">
+          {/* USD/TRY Exchange Rate Ticker */}
+          {(() => {
+            const fx = shop.fxRate ?? BASE_USD_TRY;
+            const prevFx =
+              shop.fxHistory && shop.fxHistory.length >= 2
+                ? shop.fxHistory[shop.fxHistory.length - 2]
+                : BASE_USD_TRY;
+            const fxUp = fx > prevFx;
+            const fxDown = fx < prevFx;
+            return (
+              <span
+                title={bi(
+                  `Döviz Kuru: 1$ = ${fx.toFixed(2)}₺ (İthal cihaz & toptan fiyatları etkiler)`,
+                  `FX Rate: $1 = ${fx.toFixed(2)}₺ (Affects import & wholesale prices)`
                 )}
+                className={`hidden xl:inline-flex items-center gap-1 h-[24px] [@media(min-height:560px)]:h-[26px] rounded-md border px-1.5 font-mono text-[9.5px] font-extrabold whitespace-nowrap ${
+                  fxUp
+                    ? 'border-rose-400/35 bg-rose-500/12 text-rose-200'
+                    : fxDown
+                    ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-200'
+                    : 'border-white/10 bg-[#17202D] text-slate-300'
+                }`}
+              >
+                <span>$</span>
+                <span>{fx.toFixed(2)}₺</span>
               </span>
-            </span>
-            <span aria-hidden="true" className="text-amber-300/40">·</span>
-            <span className="font-mono font-extrabold text-emerald-300 whitespace-nowrap">
-              {bi(`Sv.${shop.level}`, `Lv.${shop.level}`)}
-            </span>
-            {(shop.prestigeLevel ?? 0) > 0 && (
-              <>
-                <span aria-hidden="true" className="text-amber-300/40">·</span>
-                <span className="font-mono font-extrabold text-purple-300 whitespace-nowrap">
-                  P{shop.prestigeLevel}
-                </span>
-              </>
-            )}
-            <span aria-hidden="true" className="hidden xl:inline text-amber-300/40">·</span>
-            <span className="hidden xl:inline font-mono font-bold text-slate-200 whitespace-nowrap">
-              {bi(`Dük.${shop.shopTier}/6`, `T${shop.shopTier}/6`)}
-            </span>
-          </button>
+            );
+          })()}
 
-          <div className="hidden xl:flex items-center gap-2 text-responsive text-slate-400 flex-shrink-0">
-            <span className="inline-flex items-center gap-1">
-              <Store className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-              <strong className="text-slate-100 font-mono">{listedCount}</strong>
-            </span>
-            <span aria-hidden="true" className="text-white/20">·</span>
-            <span>
-              {bi('Prestij', 'Prestige')}{' '}
-              <strong className="text-amber-300 font-mono">{prestige}</strong>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-[3px] md:gap-1.5 flex-shrink-0">
-            {(() => {
-              const fxRate = shop.fxRate ?? BASE_USD_TRY;
-              const fxPrev = shop.fxPrevRate ?? BASE_USD_TRY;
-              const fxDelta = fxRate - fxPrev;
-              const dueSenet = (shop.wholesaleCreditTabs ?? []).some(
-                (t) => shop.day >= t.dueDay
-              );
-              return (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundFX.playClick();
-                      if (wholesaleTabUnlocked) {
-                        setActiveTab('WHOLESALE');
-                      } else {
-                        setShowNewspaperReview(true);
-                      }
-                    }}
-                    title={bi(
-                      `Canlı Piyasa Dolar Kuru: $${fxRate.toFixed(2)}₺ — Kur düştüğünde stok topla, yükseldiğinde vitrinden yüksek kârla sat!`,
-                      `Live USD/TRY Rate: $${fxRate.toFixed(2)} — Stock up on dips, sell showcase inventory on rallies!`
-                    )}
-                    className={`hidden sm:inline-flex items-center gap-0.5 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md border px-1.5 font-mono text-[9.5px] font-extrabold transition-colors cursor-pointer flex-shrink-0 whitespace-nowrap touch-manipulation ${
-                      fxDelta > 0.02
-                        ? 'border-emerald-400/40 bg-emerald-500/12 text-emerald-300 hover:bg-emerald-500/20'
-                        : fxDelta < -0.02
-                        ? 'border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
-                        : 'border-white/15 bg-[#1B2432] text-slate-300 hover:bg-[#243042]'
-                    }`}
-                  >
-                    <span>${fxRate.toFixed(2)}</span>
-                    <span className="text-[8.5px]">
-                      {fxDelta > 0.02 ? '▲' : fxDelta < -0.02 ? '▼' : '•'}
-                    </span>
-                  </button>
-                  {dueSenet && wholesaleTabUnlocked && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundFX.playClick();
-                        setActiveTab('WHOLESALE');
-                      }}
-                      title={bi(
-                        'Vadesi gelen toptancı senedin var! Toptan > Senet sekmesinden öde.',
-                        'You have a wholesale credit tab due! Pay it in Wholesale > Credit.'
-                      )}
-                      className="inline-flex items-center gap-0.5 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md border border-rose-400/60 bg-rose-500/20 px-1.5 font-mono text-[9px] font-extrabold text-rose-200 hover:bg-rose-500/30 cursor-pointer flex-shrink-0 whitespace-nowrap touch-manipulation"
-                    >
-                      {bi('Senet!', 'Tab!')}
-                    </button>
-                  )}
-                </>
-              );
-            })()}
-            {(() => {
-              const adBoostActive =
-                (shop.adState?.cashMultiplier ?? 1) === 2 &&
-                (shop.adState?.cashMultiplierDealsLeft ?? 0) > 0;
-              return (
-                <button
-                  type="button"
-                  onClick={() => void handleActivate2xCashAd()}
-                  title={
-                    adBoostActive
-                      ? bi(
-                          `2x Para Çarpanı Aktif (${shop.adState?.cashMultiplierDealsLeft ?? 0} işlem kaldı)`,
-                          `2x Cash Multiplier Active (${shop.adState?.cashMultiplierDealsLeft ?? 0} deals left)`
-                        )
-                      : bi(
-                          'Ödüllü reklam izle · Sonraki 3 işlemde 2x Para Çarpanı aç',
-                          'Watch Rewarded Ad · Unlock 2x Cash Multiplier for next 3 deals'
-                        )
-                  }
-                  className={`inline-flex items-center gap-0.5 md:gap-1 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md border px-1.5 lg:px-2 font-mono text-[9.5px] md:text-[10.5px] font-extrabold transition-colors cursor-pointer flex-shrink-0 whitespace-nowrap touch-manipulation ${
-                    adBoostActive
-                      ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.22)]'
-                      : 'border-amber-400/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                  }`}
-                >
-                  {adBoostActive ? (
-                    <>
-                      <Zap className="w-2.5 h-2.5 md:w-3 md:h-3 text-emerald-300 flex-shrink-0" />
-                      <span>2x({shop.adState?.cashMultiplierDealsLeft})</span>
-                    </>
-                  ) : (
-                    <>
-                      <PlayCircle className="w-2.5 h-2.5 md:w-3 md:h-3 text-amber-300 flex-shrink-0" />
-                      <span>{bi('2x', '2x')}</span>
-                    </>
-                  )}
-                </button>
-              );
-            })()}
-
-            {shop.activeDrama?.phase === 'ACTIVE_QUEST' && (
+          {(shop.wholesaleCreditTabs ?? []).some((t) => shop.day >= t.dueDay) &&
+            wholesaleTabUnlocked && (
               <button
                 type="button"
                 onClick={() => {
                   soundFX.playClick();
-                  setInspectingActiveDrama(true);
+                  setActiveTab('WHOLESALE');
                 }}
-                title={
-                  lang === 'en'
-                    ? shop.activeDrama.objectiveLabelEn
-                    : shop.activeDrama.objectiveLabelTr
-                }
-                className="inline-flex items-center gap-0.5 md:gap-1 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md border border-rose-400/55 bg-rose-500/20 px-1.5 lg:px-2 font-mono text-[9.5px] md:text-[10.5px] font-extrabold text-rose-200 hover:bg-rose-500/30 transition-colors cursor-pointer flex-shrink-0 whitespace-nowrap touch-manipulation"
+                title={bi(
+                  'Vadesi gelen toptancı senedin var! Toptan > Senet sekmesinden öde.',
+                  'You have a wholesale credit tab due! Pay it in Wholesale > Credit.'
+                )}
+                className="inline-flex items-center h-[24px] [@media(min-height:560px)]:h-[26px] rounded-md border border-rose-400/55 bg-rose-500/20 px-1 md:px-1.5 font-mono text-[8.5px] md:text-[9px] font-extrabold text-rose-200 hover:bg-rose-500/30 animate-pulse cursor-pointer whitespace-nowrap touch-manipulation"
               >
-                <Flame className="w-2.5 h-2.5 md:w-3 md:h-3 text-amber-300 flex-shrink-0" />
-                <span>
-                  {shop.activeDrama.objectiveKind === 'EARN_PROFIT'
-                    ? `${Math.round((shop.activeDrama.progress / Math.max(1, shop.activeDrama.target)) * 100)}%`
-                    : `${shop.activeDrama.progress}/${shop.activeDrama.target}`}
-                  ·{shop.activeDrama.daysLeft}g
-                </span>
+                {bi('Senet!', 'Tab!')}
               </button>
             )}
 
-            <div className="inline-flex items-center gap-0.5 text-[9.5px] md:text-[10.5px] font-semibold text-amber-400 flex-shrink-0">
-              <Star className="w-[10px] h-[10px] md:w-[12px] md:h-[12px] fill-amber-400 flex-shrink-0" />
-              <span className="font-mono">{shop.reputation.toFixed(1)}</span>
-            </div>
-
-            {((shop.pendingInstallments?.length ?? 0) > 0 ||
-              (shop.installmentHistory?.length ?? 0) > 0) && (() => {
-              const activeList = shop.pendingInstallments ?? [];
-              const totalDue = activeList.reduce(
-                (sum, r) => sum + r.dailyAmount * r.remainingDays,
-                0
-              );
-              const collectedToday = shop.lastMorningInstallmentCollected ?? 0;
-              return (
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundFX.playClick();
-                    setShowInstallmentLedger(true);
-                  }}
-                  title={bi(
-                    `Taksit & Alacak Defteri (${activeList.length} aktif · Alacak: ${formatTRY(totalDue)})`,
-                    `Installment Ledger (${activeList.length} active · Due: ${formatTRY(totalDue)})`
-                  )}
-                  className={`inline-flex items-center gap-1 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md border px-1.5 font-mono text-[9.5px] md:text-[10.5px] font-extrabold transition-colors cursor-pointer flex-shrink-0 whitespace-nowrap touch-manipulation ${
-                    activeList.length > 0
-                      ? 'border-sky-400/50 bg-sky-500/18 text-sky-200 hover:bg-sky-500/28'
-                      : 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                  }`}
-                >
-                  <CreditCard className="w-2.5 h-2.5 md:w-3 md:h-3 shrink-0" />
-                  <span>
-                    {activeList.length > 0
-                      ? `${activeList.length}`
-                      : bi('Taksit', 'Plans')}
-                  </span>
-                  {totalDue > 0 ? (
-                    <span className="hidden sm:inline text-emerald-300">
-                      +{formatTRY(totalDue)}
-                    </span>
-                  ) : collectedToday > 0 ? (
-                    <span className="hidden sm:inline text-emerald-300">
-                      +{formatTRY(collectedToday)}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })()}
-
-            <div className="text-right flex-shrink-0">
-              <div className="font-mono text-[10.5px] md:text-xs font-extrabold text-emerald-400 leading-none whitespace-nowrap">
-                {formatTRY(shop.cash)}
-              </div>
-              {!shop.endlessMode && (
-                <div className="hidden xl:block text-[9px] text-slate-400 leading-tight mt-0.5">
-                  {bi('Showroom Hedef', 'Showroom Goal')} %{victoryProgress}
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-[4px] flex-shrink-0">
+          {shop.activeDrama?.phase === 'ACTIVE_QUEST' && (
             <button
               type="button"
               onClick={() => {
                 soundFX.playClick();
-                setLang(lang === 'tr' ? 'en' : 'tr');
+                setInspectingActiveDrama(true);
               }}
-              aria-label={bi('Dili İngilizce yap', 'Switch language to Turkish')}
-              title={bi('Dil: Türkçe (EN için tıkla)', 'Language: English (tap for TR)')}
-              className="hidden xl:flex h-[26px] [@media(min-height:560px)]:h-[28px] px-2 items-center justify-center rounded-lg border border-amber-400/30 bg-[#1B2432] font-mono text-responsive-sm font-extrabold text-amber-300 hover:bg-[#243042] transition-colors cursor-pointer touch-manipulation flex-shrink-0"
+              title={
+                lang === 'en'
+                  ? shop.activeDrama.objectiveLabelEn
+                  : shop.activeDrama.objectiveLabelTr
+              }
+              className="inline-flex items-center gap-0.5 h-[24px] [@media(min-height:560px)]:h-[26px] rounded-md border border-amber-400/45 bg-amber-500/18 px-1 md:px-1.5 font-mono text-[8.5px] md:text-[9px] font-extrabold text-amber-200 hover:bg-amber-500/28 cursor-pointer whitespace-nowrap touch-manipulation"
             >
-              {lang.toUpperCase()}
+              <Flame className="w-2.5 h-2.5 text-amber-400 flex-shrink-0" />
+              <span>
+                {shop.activeDrama.objectiveKind === 'EARN_PROFIT'
+                  ? `${Math.round((shop.activeDrama.progress / Math.max(1, shop.activeDrama.target)) * 100)}%`
+                  : `${shop.activeDrama.progress}/${shop.activeDrama.target}`}
+              </span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                soundFX.playClick();
-                setScreen('PAUSED');
-              }}
-              aria-label={bi('Duraklat, Pasaj Postası, İstatistikler ve Ses', 'Pause, Daily Gazette, Analytics & Sound')}
-              title={bi('Menü: Pasaj Postası, İstatistikler, Ses & Ayarlar', 'Menu: Gazette, Analytics, Sound & Settings')}
-              className="flex h-[26px] w-[26px] [@media(min-height:560px)]:h-[28px] [@media(min-height:560px)]:w-[28px] items-center justify-center rounded-lg border border-white/15 bg-[#1B2432] text-slate-200 hover:text-slate-50 hover:bg-[#243042] transition-colors cursor-pointer touch-manipulation flex-shrink-0"
-            >
-              <Pause className="w-[13px] h-[13px]" />
-            </button>
+          )}
+
+          {((shop.pendingInstallments?.length ?? 0) > 0 ||
+            (shop.installmentHistory?.length ?? 0) > 0) && (() => {
+            const activeList = shop.pendingInstallments ?? [];
+            const totalDue = activeList.reduce(
+              (sum, r) => sum + r.dailyAmount * r.remainingDays,
+              0
+            );
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playClick();
+                  setShowInstallmentLedger(true);
+                }}
+                title={bi(
+                  `Taksit & Alacak Defteri (${activeList.length} aktif · Alacak: ${formatTRY(totalDue)})`,
+                  `Installment Ledger (${activeList.length} active · Due: ${formatTRY(totalDue)})`
+                )}
+                className="inline-flex items-center gap-0.5 h-[24px] [@media(min-height:560px)]:h-[26px] rounded-md border border-sky-400/40 bg-sky-500/15 px-1 md:px-1.5 font-mono text-[8.5px] md:text-[9px] font-extrabold text-sky-200 hover:bg-sky-500/25 cursor-pointer whitespace-nowrap touch-manipulation"
+              >
+                <CreditCard className="w-2.5 h-2.5 text-sky-300 shrink-0" />
+                <span>{activeList.length > 0 ? activeList.length : '0'}</span>
+              </button>
+            );
+          })()}
+
+          {(() => {
+            const adBoostActive =
+              (shop.adState?.cashMultiplier ?? 1) === 2 &&
+              (shop.adState?.cashMultiplierDealsLeft ?? 0) > 0;
+            return (
+              <button
+                type="button"
+                onClick={() => void handleActivate2xCashAd()}
+                title={
+                  adBoostActive
+                    ? bi(
+                        `2x Para Çarpanı Aktif (${shop.adState?.cashMultiplierDealsLeft ?? 0} işlem kaldı)`,
+                        `2x Cash Multiplier Active (${shop.adState?.cashMultiplierDealsLeft ?? 0} deals left)`
+                      )
+                    : bi(
+                        'Ödüllü reklam izle · Sonraki 3 işlemde 2x Para Çarpanı aç',
+                        'Watch Rewarded Ad · Unlock 2x Cash Multiplier for next 3 deals'
+                      )
+                }
+                className={`inline-flex items-center gap-0.5 h-[24px] [@media(min-height:560px)]:h-[26px] rounded-md border px-1 md:px-1.5 font-mono text-[8.5px] md:text-[9px] font-extrabold transition-colors cursor-pointer whitespace-nowrap touch-manipulation ${
+                  adBoostActive
+                    ? 'border-emerald-400/55 bg-emerald-500/20 text-emerald-200'
+                    : 'border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                }`}
+              >
+                {adBoostActive ? (
+                  <>
+                    <Zap className="w-2.5 h-2.5 text-emerald-300 flex-shrink-0" />
+                    <span>2x({shop.adState?.cashMultiplierDealsLeft})</span>
+                  </>
+                ) : (
+                  <>
+                    <PlayCircle className="w-2.5 h-2.5 text-amber-300 flex-shrink-0" />
+                    <span>2x</span>
+                  </>
+                )}
+              </button>
+            );
+          })()}
+
+          {/* Day / Weekday + Level Pill */}
+          {(() => {
+            const weekday = getWeekdayInfo(shop.day);
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playClick();
+                  setActiveTab('UPGRADES');
+                }}
+                title={bi(
+                  `Gün ${shop.day} (${weekday.nameTr}) · Sv.${shop.level} · Dükkan Kademesi ${shop.shopTier}/6 · Vitrin ${listedCount} · Prestij ${prestige}`,
+                  `Day ${shop.day} (${weekday.nameEn}) · Lv.${shop.level} · Shop Tier ${shop.shopTier}/6 · Showcase ${listedCount} · Prestige ${prestige}`
+                )}
+                className="inline-flex items-center gap-0.5 md:gap-1 h-[24px] [@media(min-height:560px)]:h-[26px] rounded-md border border-white/10 bg-[#17202D] px-1 md:px-1.5 font-mono text-[9px] md:text-[9.5px] font-bold text-slate-200 hover:border-amber-400/40 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span className="text-amber-300">
+                  {bi(`G${shop.day}`, `D${shop.day}`)}
+                </span>
+                <span className="hidden lg:inline text-slate-400 text-[9px]">
+                  {lang === 'en' ? weekday.shortEn : weekday.shortTr}
+                </span>
+                <span className="text-white/20">·</span>
+                <span className="text-sky-300">
+                  {bi(`Sv.${shop.level}`, `Lv.${shop.level}`)}
+                </span>
+              </button>
+            );
+          })()}
+
+          {/* Reputation Pill */}
+          <span className="inline-flex items-center gap-0.5 h-[24px] [@media(min-height:560px)]:h-[26px] rounded-md border border-amber-400/25 bg-amber-500/10 px-1 md:px-1.5 font-mono text-[9px] md:text-[9.5px] font-extrabold text-amber-300 whitespace-nowrap">
+            <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400 flex-shrink-0" />
+            {shop.reputation.toFixed(1)}
+          </span>
+
+          {/* Cash Pill with Goal Progress Bar */}
+          <div
+            title={bi(
+              `Kasa: ${formatTRY(shop.cash)} · Büyük Hedef: %${victoryProgress}`,
+              `Cash: ${formatTRY(shop.cash)} · Grand Goal: ${victoryProgress}%`
+            )}
+            className="flex flex-col justify-center h-[24px] [@media(min-height:560px)]:h-[26px] rounded-md border border-emerald-400/35 bg-emerald-500/12 px-1 md:px-1.5 min-w-[58px] md:min-w-[66px]"
+          >
+            <div className="font-mono text-[9.5px] md:text-[11px] font-extrabold text-emerald-300 leading-none whitespace-nowrap">
+              {formatTRY(shop.cash)}
+            </div>
+            <div className="mt-0.5 h-[2px] w-full rounded-full bg-emerald-950 overflow-hidden">
+              <div
+                className="h-full bg-emerald-400"
+                style={{ width: `${Math.max(4, victoryProgress)}%` }}
+              />
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundFX.playClick();
+              setShowRemoveAdsModal(true);
+            }}
+            aria-label={bi('Esnaf Mağazası & Paketler', 'Shop Store & Packs')}
+            title={bi('Esnaf Mağazası: Reklamsız Oyna & Destek Paketleri', 'Shop Store: Remove Ads & Boost Packs')}
+            className="inline-flex items-center justify-center gap-1 h-[24px] [@media(min-height:560px)]:h-[28px] rounded-md border border-amber-400/40 bg-amber-500/15 px-1.5 text-amber-200 hover:bg-amber-500/25 transition-colors cursor-pointer touch-manipulation flex-shrink-0"
+          >
+            <ShoppingBag className="w-3 h-3 text-amber-300" />
+            <span className="hidden lg:inline text-[10px] font-extrabold leading-none">
+              {bi('Mağaza', 'Store')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              soundFX.playClick();
+              setScreen('PAUSED');
+            }}
+            aria-label={bi('Menü ve Ayarlar', 'Menu & Settings')}
+            title={bi('Menü: Gazete, İstatistikler, Ses, Bulut Kayıt & Ayarlar', 'Menu: Gazette, Analytics, Sound, Cloud Save & Settings')}
+            className="flex h-[24px] w-[24px] [@media(min-height:560px)]:h-[28px] [@media(min-height:560px)]:w-[28px] items-center justify-center rounded-md border border-white/12 bg-[#1A2433] text-slate-200 hover:text-white hover:bg-[#243247] transition-colors cursor-pointer touch-manipulation flex-shrink-0"
+          >
+            <Pause className="w-3 h-3" />
+          </button>
         </div>
       </header>
 
-      {/* Non-blocking Portrait Orientation Helper Banner (Mobile Browser Fallback) */}
+      {/* Landscape-Only Rotate Hint Banner when opened in portrait */}
       {isPortraitMobile && !portraitHintDismissed && (
-        <div className="flex-shrink-0 bg-amber-500/15 border-b border-amber-400/35 px-2.5 py-1.5 flex items-center justify-between gap-2 text-responsive text-amber-100">
+        <div className="shrink-0 z-30 flex items-center justify-between gap-2 border-b border-amber-400/35 bg-amber-500/15 px-2.5 py-1 text-[10px] text-amber-100">
           <div className="flex items-center gap-1.5 min-w-0">
-            <RotateCw className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-            <span className="truncate font-medium">
+            <RotateCw className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span className="truncate font-semibold">
               {bi(
-                'En iyi tezgah deneyimi için telefonu yatay çevir',
-                'Rotate your phone to landscape for the best counter view'
+                'Oyun yatay ekran içindir — lütfen telefonunu yan çevir.',
+                'This game is designed for landscape — please rotate your phone.'
               )}
             </span>
           </div>
-          <div className="flex items-center gap-1.5 flex-shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={() => {
-                soundFX.playClick();
-                void attemptLandscapeLock(true);
-              }}
-              className="rounded-md bg-amber-500 px-2 py-0.5 text-[10.5px] font-extrabold text-slate-950 cursor-pointer whitespace-nowrap"
+              onClick={() => void attemptLandscapeLock(true)}
+              className="rounded-md bg-amber-500 px-2 py-0.5 text-[9.5px] font-extrabold text-slate-950 hover:bg-amber-400 cursor-pointer whitespace-nowrap"
             >
-              {bi('Yatay Mod', 'Landscape')}
+              {bi('Yatay Çevir', 'Rotate')}
             </button>
             <button
               type="button"
               onClick={() => setPortraitHintDismissed(true)}
-              aria-label={bi('Uyarıyı kapat', 'Dismiss hint')}
-              className="p-0.5 text-amber-200/80 hover:text-white cursor-pointer"
+              aria-label={bi('Kapat', 'Dismiss')}
+              className="rounded p-0.5 text-amber-200 hover:text-white cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -8165,6 +8814,9 @@ export default function App() {
             shopLevel={shop.level}
             prestigeLevel={shop.prestigeLevel ?? 0}
             radioStation={shop.radioStation ?? 'OFF'}
+            vipStoreThemeEnabled={
+              Boolean(shop.vipStoreThemeEnabled) || hasPatronVipPack(shop.ownedIapPacks)
+            }
             legacyPath={shop.legacyPath}
             dealStreak={shop.dealStreak}
             upgrades={shop.upgrades}
@@ -8260,6 +8912,9 @@ export default function App() {
             onAcceptBulkAuction={handleAcceptBulkAuction}
             onResolveWarranty={handleResolveWarranty}
             onResolveDataRecovery={handleResolveDataRecovery}
+            spareParts={shop.spareParts}
+            onCustomerWaitTick={handleCustomerWaitTick}
+            onCustomerWaitTimeout={handleCustomerWaitTimeout}
             shakeTrigger={shakeTrigger}
           />
         )}
@@ -8456,13 +9111,18 @@ export default function App() {
           phone={miniRepairJob.phone}
           defectIds={miniRepairJob.defectIds}
           cost={miniRepairJob.cost}
-          isExpressJob={miniRepairJob.mode === 'EXPRESS' || miniRepairJob.mode === 'TICKET'}
+          isExpressJob={
+            miniRepairJob.mode === 'EXPRESS' ||
+            miniRepairJob.mode === 'TICKET' ||
+            miniRepairJob.mode === 'WARRANTY'
+          }
           partQuality={miniRepairJob.partQuality ?? 'OEM_PULLED'}
           upgrades={shop.upgrades}
           legacyPath={shop.legacyPath}
           shopLevel={shop.level}
           prestigeLevel={shop.prestigeLevel ?? 0}
           hasCleanRoomLab={shop.upgrades.includes('clean_room_lab')}
+          repairSpeedMultiplier={getRepairSpeedMultiplier(shop.ownedIapPacks)}
           onSuccess={handleMiniRepairSuccess}
           onCancel={() => setMiniRepairJob(null)}
         />
@@ -8632,6 +9292,12 @@ export default function App() {
             setScreen('PLAYING');
             setShowRemoveAdsModal(true);
           }}
+          cloudConnected={Boolean(cloudUser)}
+          onOpenCloudSave={() => {
+            soundFX.playClick();
+            setScreen('PLAYING');
+            setShowCloudSaveModal(true);
+          }}
           onOpenWhatsNew={() => {
             soundFX.playClick();
             setScreen('PLAYING');
@@ -8673,6 +9339,7 @@ export default function App() {
           !showAnalyticsModal &&
           !showComplianceModal &&
           !showRemoveAdsModal &&
+          !showCloudSaveModal &&
           !showWhatsNew &&
           !miniRepairJob &&
           !showComplaintArchive &&
@@ -8699,19 +9366,40 @@ export default function App() {
             soundFX.playClick();
             setShowRemoveAdsModal(true);
           }}
+          onTakeEmergencyLoan={handleTakeEmergencyLoan}
           onClaimAdBonus={handleClaimDaySummaryAdBonus}
           onNextDay={handleStartNextDay}
         />
       )}
 
-      {/* REMOVE ADS (REKLAMSIZ OYNA) ONE-TIME LIFETIME IAP MODAL */}
+      {/* REMOVE ADS & ESNAF STORE IAP MODAL */}
       {showRemoveAdsModal && (
         <RemoveAdsModal
           adsRemoved={adsRemoved}
+          shopTier={shop.shopTier}
+          ownedPermanentPacks={shop.ownedIapPacks ?? []}
+          canDeliverConsumables={true}
+          onStorePackPurchased={handleStorePackPurchased}
+          onPermanentPacksSynced={handlePermanentPacksSynced}
           onEntitlementChanged={handleRemoveAdsEntitlementChanged}
           onClose={() => {
             soundFX.playClick();
             setShowRemoveAdsModal(false);
+          }}
+        />
+      )}
+
+      {/* CLOUD SAVE & ANDROID AUTO BACKUP MODAL */}
+      {showCloudSaveModal && (
+        <CloudSaveModal
+          cloudUser={cloudUser}
+          localShop={shop}
+          cloudSummary={cloudSummary}
+          onCloudSummaryChange={setCloudSummary}
+          onRestoreCloudShop={handleRestoreCloudShop}
+          onClose={() => {
+            soundFX.playClick();
+            setShowCloudSaveModal(false);
           }}
         />
       )}

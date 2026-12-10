@@ -492,51 +492,65 @@ export const PhoneBoxArt: React.FC<{
   spec: PhoneModelSpec;
   className?: string;
 }> = ({ spec, className = 'w-14 h-16' }) => {
+  const boxPhotoUrl = spec.backImageUrl ?? spec.frontImageUrl;
   return (
     <svg viewBox="0 0 64 76" className={className} fill="none" aria-hidden="true">
       {/* Sealed Retail Box */}
       <rect x="6" y="4" width="52" height="68" rx="8" fill="#111827" stroke="#34D399" strokeWidth="1.8" />
-      {/* Phone silhouette printed on box */}
-      <rect
-        x="16"
-        y="12"
-        width="32"
-        height="48"
-        rx="6"
-        fill={spec.bodyColor}
-        stroke={spec.accentColor}
-        strokeWidth="1.5"
-      />
-      {/* Camera Island matching cameraLayout */}
-      {spec.cameraLayout === 'dual' && (
-        <g>
-          <rect x="20" y="16" width="12" height="16" rx="3" fill="#090D14" />
-          <circle cx="26" cy="20.5" r="2.6" fill="#334155" stroke="#94A3B8" strokeWidth="0.9" />
-          <circle cx="26" cy="27.5" r="2.6" fill="#334155" stroke="#94A3B8" strokeWidth="0.9" />
-        </g>
-      )}
-      {spec.cameraLayout === 'triple' && (
-        <g>
-          <rect x="19" y="16" width="15" height="16" rx="3.5" fill="#090D14" />
-          <circle cx="23.5" cy="20.5" r="2.4" fill="#334155" stroke="#94A3B8" strokeWidth="0.9" />
-          <circle cx="23.5" cy="27.5" r="2.4" fill="#334155" stroke="#94A3B8" strokeWidth="0.9" />
-          <circle cx="30" cy="24" r="2.4" fill="#334155" stroke="#94A3B8" strokeWidth="0.9" />
-        </g>
-      )}
-      {spec.cameraLayout === 'ultra' && (
-        <g>
-          <circle cx="32" cy="25" r="9.5" fill="#090D14" stroke={spec.accentColor} strokeWidth="1.2" />
-          <circle cx="29" cy="22.5" r="2.3" fill="#38BDF8" fillOpacity="0.6" />
-          <circle cx="35.5" cy="22.5" r="2.1" fill="#94A3B8" />
-          <circle cx="32" cy="29" r="2.5" fill="#CBD5E1" />
-        </g>
-      )}
-      {spec.cameraLayout === 'fold' && (
-        <g>
-          <line x1="32" y1="13" x2="32" y2="59" stroke={spec.accentColor} strokeWidth="1.6" strokeDasharray="3 2" />
-          <circle cx="24" cy="22" r="2.5" fill="#090D14" stroke="#94A3B8" strokeWidth="0.9" />
-          <circle cx="24" cy="29" r="2.5" fill="#090D14" stroke="#94A3B8" strokeWidth="0.9" />
-        </g>
+      {boxPhotoUrl ? (
+        <image
+          href={boxPhotoUrl}
+          x="14"
+          y="9"
+          width="36"
+          height="51"
+          preserveAspectRatio="xMidYMid meet"
+        />
+      ) : (
+        <>
+          {/* Phone silhouette printed on box */}
+          <rect
+            x="16"
+            y="12"
+            width="32"
+            height="48"
+            rx="6"
+            fill={spec.bodyColor}
+            stroke={spec.accentColor}
+            strokeWidth="1.5"
+          />
+          {/* Camera Island matching cameraLayout */}
+          {spec.cameraLayout === 'dual' && (
+            <g>
+              <rect x="20" y="16" width="12" height="16" rx="3" fill="#090D14" />
+              <circle cx="26" cy="20.5" r="2.6" fill="#334155" stroke="#94A3B8" strokeWidth="0.9" />
+              <circle cx="26" cy="27.5" r="2.6" fill="#334155" stroke="#94A3B8" strokeWidth="0.9" />
+            </g>
+          )}
+          {spec.cameraLayout === 'triple' && (
+            <g>
+              <rect x="19" y="16" width="15" height="16" rx="3.5" fill="#090D14" />
+              <circle cx="23.5" cy="20.5" r="2.4" fill="#334155" stroke="#94A3B8" strokeWidth="0.9" />
+              <circle cx="23.5" cy="27.5" r="2.4" fill="#334155" stroke="#94A3B8" strokeWidth="0.9" />
+              <circle cx="30" cy="24" r="2.4" fill="#334155" stroke="#94A3B8" strokeWidth="0.9" />
+            </g>
+          )}
+          {spec.cameraLayout === 'ultra' && (
+            <g>
+              <circle cx="32" cy="25" r="9.5" fill="#090D14" stroke={spec.accentColor} strokeWidth="1.2" />
+              <circle cx="29" cy="22.5" r="2.3" fill="#38BDF8" fillOpacity="0.6" />
+              <circle cx="35.5" cy="22.5" r="2.1" fill="#94A3B8" />
+              <circle cx="32" cy="29" r="2.5" fill="#CBD5E1" />
+            </g>
+          )}
+          {spec.cameraLayout === 'fold' && (
+            <g>
+              <line x1="32" y1="13" x2="32" y2="59" stroke={spec.accentColor} strokeWidth="1.6" strokeDasharray="3 2" />
+              <circle cx="24" cy="22" r="2.5" fill="#090D14" stroke="#94A3B8" strokeWidth="0.9" />
+              <circle cx="24" cy="29" r="2.5" fill="#090D14" stroke="#94A3B8" strokeWidth="0.9" />
+            </g>
+          )}
+        </>
       )}
       {/* Sealed Ribbon */}
       <rect x="12" y="62" width="40" height="7" rx="2" fill="#065F46" />

@@ -340,14 +340,14 @@ export function getLocalizedDistributor(id: string, lang: Language): BrandDistri
   if (lang === 'tr') return base;
   const enMap: Record<string, { name: string; tagline: string; description: string }> = {
     dist_budget: {
-      name: 'Anatolia GSM Wholesale (RedMix & PocoPop)',
+      name: 'Anatolia GSM Wholesale (FedMix & PocoPop)',
       tagline: 'Open with Dealership License · Sealed',
       description: 'Your first official dealer line. Factory-sealed entry devices with 24-month warranty.',
     },
     dist_samxung: {
-      name: 'Samxung Official Regional Distributor',
+      name: 'Somxung Official Regional Distributor',
       tagline: 'Shop Tier 2 & 3.4★ Rep',
-      description: 'Order factory-sealed Galax A & S Ultra stock directly for high-margin retail.',
+      description: 'Order factory-sealed Somxung Galax & S Ultra stock directly for high-margin retail.',
     },
     dist_aphone: {
       name: 'aPhone Authorized Dealer Channel',
@@ -1026,6 +1026,18 @@ export function getLocalizedQuest(q: DailyQuest, lang: Language): DailyQuest {
       title: 'Trade-In Closer',
       description: `Close ${q.target} customer phone trade-in deal(s).`,
     },
+    REPAIR_NO_LOSS: {
+      title: 'Zero-Walkout Repair Streak',
+      description: `Complete ${q.target} repairs without losing a single customer.`,
+    },
+    PROFIT_STREAK_HIGH_REP: {
+      title: '4.5★ Prestige Profit Streak',
+      description: `Finish ${q.target} consecutive profitable days with reputation ≥ 4.5★.`,
+    },
+    CLEAN_INSPECT_DEALS: {
+      title: 'Zero-Risk Certified Buys',
+      description: `Buy ${q.target} second-hand phone(s) only after completing all 4 inspection checks.`,
+    },
   };
   return { ...q, ...(enMap[q.kind] ?? {}) };
 }
@@ -1149,8 +1161,8 @@ export function getLocalizedNews(news: DailyMarketEvent, lang: Language): DailyM
     news_university_opening: {
       kicker: 'BACK TO CAMPUS',
       headline: 'Campus Semester Starts: Budget Phone Rush!',
-      subheadline: 'Students hunt clean RedMix & PocoPop handsets.',
-      description: 'Students are looking for affordable RedMix, PocoPop & clean mid-range phones.',
+      subheadline: 'Students hunt clean FedMix & PocoPop handsets.',
+      description: 'Students are looking for affordable FedMix, PocoPop & clean mid-range phones.',
       effectSummary: 'Budget & Mid-Range +12%',
       gossipNote: 'Tip: Students love friendly haggling and tempered glass bundles.',
     },
@@ -1164,11 +1176,11 @@ export function getLocalizedNews(news: DailyMarketEvent, lang: Language): DailyM
     },
     news_samxung_rally: {
       kicker: 'BRAND RALLY',
-      headline: 'Samxung Ultra Zoom Rally in the Arcade!',
-      subheadline: 'Samxung buyers pay top lira for clean displays.',
-      description: 'Samxung devices are trending hard with buyers offering top lira.',
-      effectSummary: 'Samxung Market +14%',
-      gossipNote: 'If you have a Samxung in workshop, polish and list it today!',
+      headline: 'Somxung Ultra Zoom Rally in the Arcade!',
+      subheadline: 'Somxung buyers pay top lira for clean displays.',
+      description: 'Somxung devices are trending hard with buyers offering top lira.',
+      effectSummary: 'Somxung Market +14%',
+      gossipNote: 'If you have a Somxung in workshop, polish and list it today!',
     },
     news_heatwave_batteries: {
       kicker: 'SEASONAL SURGE',

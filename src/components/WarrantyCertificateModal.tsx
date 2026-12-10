@@ -95,7 +95,7 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
       aria-modal="true"
       aria-label={bi('Pasaj GSM Garanti Belgesi', 'Pasaj GSM Warranty Certificate')}
     >
-      <div className="relative w-full max-w-lg max-h-[86dvh] flex flex-col rounded-xl border border-amber-400/40 bg-[#121822] text-slate-100 shadow-2xl overflow-hidden">
+      <div className="relative w-full max-w-2xl max-h-[94dvh] flex flex-col rounded-xl border border-amber-400/40 bg-[#121822] text-slate-100 shadow-2xl overflow-hidden">
         {/* Official Certificate Top Strip */}
         <div className="shrink-0 flex items-center justify-between gap-2 border-b border-amber-400/25 bg-gradient-to-r from-[#1D2432] via-[#22242E] to-[#1A212D] px-3 py-1.5">
           <div className="flex items-center gap-2 min-w-0">
@@ -103,7 +103,7 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
               <FileCheck2 className="w-3.5 h-3.5 text-amber-300" />
             </div>
             <div className="min-w-0">
-              <div className="text-[9px] font-bold tracking-wider text-amber-300 truncate">
+              <div className="text-[8.5px] font-bold tracking-wider text-amber-300 truncate">
                 {shopName}
               </div>
               <h2 className="font-display text-xs font-extrabold text-slate-50 truncate">
@@ -127,89 +127,99 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
           </div>
         </div>
 
-        {/* Certificate Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2 tabular-nums">
-          {/* Customer & Device Metadata Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px]">
-            <div className="rounded-lg border border-white/10 bg-[#0D131B] px-2 py-1">
-              <div className="text-[8.5px] text-slate-400">{bi('Müşteri', 'Customer')}</div>
-              <div className="font-bold text-slate-100 truncate">{record.customerName}</div>
-            </div>
-            <div className="rounded-lg border border-white/10 bg-[#0D131B] px-2 py-1">
-              <div className="text-[8.5px] text-slate-400">{bi('Cihaz', 'Device')}</div>
-              <div className="font-bold text-slate-100 truncate">{record.deviceName}</div>
-            </div>
-            <div className="rounded-lg border border-white/10 bg-[#0D131B] px-2 py-1">
-              <div className="text-[8.5px] text-slate-400">
-                {bi('İşlem / Teslim', 'Service / Day')}
+        {/* Zero-Scroll 2-Column Landscape Certificate Body */}
+        <div className="flex-1 min-h-0 overflow-hidden p-2 grid grid-cols-12 gap-2 tabular-nums">
+          {/* LEFT: Customer, Device, IMEI & Stamp */}
+          <div className="col-span-5 flex flex-col justify-between gap-1.5 min-w-0">
+            <div className="grid grid-cols-2 gap-1 text-[9.5px]">
+              <div className="rounded-lg border border-white/10 bg-[#0D131B] px-2 py-1 min-w-0">
+                <div className="text-[8px] text-slate-400">{bi('Müşteri', 'Customer')}</div>
+                <div className="font-bold text-slate-100 truncate">{record.customerName}</div>
               </div>
-              <div className="font-mono font-bold text-amber-300 truncate">
-                {bi(`Gün ${record.daySold}`, `Day ${record.daySold}`)} · {formatTRY(record.salePrice)}
+              <div className="rounded-lg border border-white/10 bg-[#0D131B] px-2 py-1 min-w-0">
+                <div className="text-[8px] text-slate-400">{bi('Garanti', 'Coverage')}</div>
+                <div className="font-extrabold text-emerald-300 truncate">
+                  {warrantyDays} {bi('Gün', 'Days')}
+                </div>
               </div>
-            </div>
-            <div className="rounded-lg border border-white/10 bg-[#0D131B] px-2 py-1">
-              <div className="text-[8.5px] text-slate-400">{bi('Garanti Süresi', 'Coverage')}</div>
-              <div className="font-extrabold text-emerald-300">
-                {warrantyDays} {bi('Gün', 'Days')}
+              <div className="col-span-2 rounded-lg border border-white/10 bg-[#0D131B] px-2 py-1 flex items-center justify-between gap-1 min-w-0">
+                <span className="font-bold text-slate-100 truncate">{record.deviceName}</span>
+                <span className="font-mono font-bold text-amber-300 shrink-0">
+                  G{record.daySold} · {formatTRY(record.salePrice)}
+                </span>
               </div>
             </div>
-          </div>
 
-          {/* IMEI + Craftsmanship Row */}
-          <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-white/10 bg-[#0D131B] px-2.5 py-1.5 text-[10px]">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-slate-400">{bi('IMEI:', 'IMEI:')}</span>
-              <span className="font-mono font-semibold text-slate-200 truncate">
-                {record.imeiNumber ?? bi('Kayıtlı Seri', 'Logged Serial')}
-              </span>
-              <span className="text-slate-500">·</span>
-              <span
-                className={`font-bold ${
-                  record.wasOverseas ? 'text-rose-300' : 'text-emerald-300'
+            <div className="rounded-lg border border-white/10 bg-[#0D131B] px-2 py-1 space-y-0.5 text-[9.5px]">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-mono text-[8.5px] text-slate-300 truncate">
+                  IMEI: {record.imeiNumber ?? bi('Kayıtlı', 'Logged')}
+                </span>
+                <span className={`font-bold text-[8.5px] shrink-0 ${record.wasOverseas ? 'text-rose-300' : 'text-emerald-300'}`}>
+                  {record.wasOverseas ? bi('Yurtdışı', 'Overseas') : bi('TR Kayıtlı', 'TR Reg')}
+                </span>
+              </div>
+              <div className={`inline-block rounded border px-1.5 py-0.2 text-[8.5px] font-extrabold ${qualityBadgeCls}`}>
+                {qualityLabel}
+              </div>
+            </div>
+
+            {/* Esnaf Guarantee Stamp & Witty Terms */}
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-400/25 bg-amber-500/[0.07] px-2 py-1.5">
+              <p className="text-[9px] text-slate-200 leading-tight line-clamp-3 min-w-0">
+                {record.craftsmanNote ??
+                  bi(
+                    'Sıvı teması, duvara fırlatma ve kuzenin şifre kilitlemesi hariç parça & işçilik güvencemiz altındadır!',
+                    'Covered for bench parts & labor (tea spills and wall-throws excluded!).'
+                  )}
+              </p>
+
+              <div
+                className={`shrink-0 rounded-lg border-2 px-1.5 py-1 text-center transition-transform duration-200 ${
+                  isPresented
+                    ? 'border-emerald-400/80 bg-emerald-500/15 text-emerald-300 -rotate-3 scale-105'
+                    : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
                 }`}
               >
-                {record.wasOverseas
-                  ? bi('Yurtdışı Kayıtsız', 'Overseas Unreg')
-                  : bi('TR Kayıtlı', 'TR Registered')}
-              </span>
+                <div className="flex items-center justify-center gap-0.5 text-[8px] font-extrabold tracking-wider whitespace-nowrap">
+                  {isPresented ? <CheckCircle2 className="w-2.5 h-2.5" /> : <Award className="w-2.5 h-2.5" />}
+                  {isPresented ? bi('TESLİM', 'DONE') : bi('ONAY', 'READY')}
+                </div>
+                <div className="font-mono text-[8px] opacity-80">G{record.daySold}</div>
+              </div>
             </div>
-            <span
-              className={`rounded border px-1.5 py-0.5 text-[9px] font-extrabold whitespace-nowrap ${qualityBadgeCls}`}
-            >
-              {qualityLabel}
-            </span>
           </div>
 
-          {/* Parts Breakdown & Performed Work */}
-          <div className="rounded-lg border border-white/10 bg-[#0D131B] overflow-hidden">
-            <div className="flex items-center justify-between border-b border-white/8 px-2.5 py-1 text-[9.5px] font-bold text-slate-300">
-              <span>{bi('Parça Durumu & Yapılan İşlemler', 'Part Status & Service Log')}</span>
-              <span className="text-[9px] text-slate-400 font-normal">
+          {/* RIGHT: Parts Breakdown & Performed Work */}
+          <div className="col-span-7 rounded-lg border border-white/10 bg-[#0D131B] overflow-hidden flex flex-col min-w-0">
+            <div className="shrink-0 flex items-center justify-between border-b border-white/8 px-2 py-1 text-[9.5px] font-bold text-slate-300">
+              <span className="truncate">{bi('Parça Durumu & Yapılan İşlemler', 'Part Status & Service Log')}</span>
+              <span className="text-[8.5px] text-slate-400 font-normal shrink-0">
                 {record.isExpressRepair
-                  ? bi('Acil Servis Teslimi', 'Express Repair')
+                  ? bi('Acil Servis', 'Express Repair')
                   : bi('Satış & Ekspertiz', 'Retail Sale')}
               </span>
             </div>
 
             {record.partBreakdown && record.partBreakdown.length > 0 ? (
-              <div className="divide-y divide-white/8">
+              <div className="divide-y divide-white/8 flex-1 flex flex-col justify-around">
                 {record.partBreakdown.map((row) => {
                   const o = ORIGIN_SHORT[row.origin];
                   return (
                     <div
                       key={row.component}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1 text-[10px]"
+                      className="flex items-center justify-between gap-2 px-2 py-1 text-[9.5px]"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 truncate">
                         <span className="font-semibold text-slate-100">
                           {lang === 'en' ? row.enLabel : row.label}
                         </span>
                         <span className="text-slate-500 mx-1">·</span>
-                        <span className="text-slate-400 text-[9.5px]">
+                        <span className="text-slate-400 text-[9px]">
                           {lang === 'en' ? row.enNote : row.note}
                         </span>
                       </div>
-                      <span className={`font-extrabold text-[9.5px] shrink-0 ${o.cls}`}>
+                      <span className={`font-extrabold text-[9px] shrink-0 ${o.cls}`}>
                         {lang === 'en' ? o.en : o.tr}
                       </span>
                     </div>
@@ -217,7 +227,7 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
                 })}
               </div>
             ) : (
-              <div className="px-2.5 py-1.5 text-[10px] text-slate-300">
+              <div className="flex-1 flex items-center px-2.5 py-2 text-[10px] text-slate-300">
                 {(record.repairedDefects?.length ?? 0) > 0
                   ? `${bi('Onarılan parçalar:', 'Repaired parts:')} ${record.repairedDefects!
                       .map((d) => getLocalizedDefect(d, lang).name)
@@ -228,44 +238,6 @@ export const WarrantyCertificateModal: React.FC<WarrantyCertificateModalProps> =
                     )}
               </div>
             )}
-          </div>
-
-          {/* Esnaf Guarantee Stamp & Witty Terms */}
-          <div className="flex items-center justify-between gap-2.5 rounded-lg border border-amber-400/25 bg-amber-500/[0.07] px-2.5 py-1.5">
-            <div className="min-w-0 space-y-0.5">
-              <div className="text-[9.5px] font-extrabold text-amber-300">
-                {bi('Pasaj Güvence Şartı', 'Shop Guarantee Note')}
-              </div>
-              <p className="text-[9.5px] text-slate-200 leading-snug">
-                {record.craftsmanNote ??
-                  bi(
-                    'Sıvı teması, duvara fırlatma ve kuzenin şifre kilitlemesi hariç parça & işçilik güvencemiz altındadır!',
-                    'Covered for bench parts & labor (tea spills and wall-throws excluded!).'
-                  )}
-              </p>
-            </div>
-
-            <div
-              className={`shrink-0 rounded-lg border-2 px-2 py-1 text-center transition-transform duration-200 ${
-                isPresented
-                  ? 'border-emerald-400/80 bg-emerald-500/15 text-emerald-300 -rotate-3 scale-105'
-                  : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
-              }`}
-            >
-              <div className="flex items-center justify-center gap-1 text-[8.5px] font-extrabold tracking-wider">
-                {isPresented ? (
-                  <CheckCircle2 className="w-3 h-3" />
-                ) : (
-                  <Award className="w-3 h-3" />
-                )}
-                {isPresented
-                  ? bi('TESLİM EDİLDİ', 'DELIVERED')
-                  : bi('ONAY BEKLİYOR', 'READY')}
-              </div>
-              <div className="font-mono text-[8.5px] opacity-80">
-                {bi(`GÜN ${record.daySold}`, `DAY ${record.daySold}`)}
-              </div>
-            </div>
           </div>
         </div>
 

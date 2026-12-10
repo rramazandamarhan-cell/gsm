@@ -405,14 +405,27 @@ function logAdInfo(event: string, detail?: Record<string, unknown>): void {
   }
 }
 
-function logAdWarn(event: string, detail?: unknown): void {
-  if (ADMOB_CONFIG.mode === 'production') return;
-  try {
-    console.warn(`[AdMob:${ADMOB_CONFIG.mode}] ${event}`, detail ?? '');
-  } catch {
-    // Ignore console restrictions
-  }
-}
+const ADMOB_ERROR_HINTS: Record<number, string> = {
+  0: 'INTERNAL_ERROR (SDK/sunucu iç hatası veya initialize tamamlanmadı)',
+  1: 'INVALID_REQUEST (Hatalı Ad Unit ID veya App ID uyuşmazlığı)',
+  2: 'NETWORK_ERROR (Ağ bağlantısı, VPN veya özel DNS/AdBlocker engeli)',
+  3: 'NO_FILL (Envanter yok — yayınlanmamış/kurulumu bitmemiş uygulamalarda normal)',
+};
+
+const PROD_LOGGED_AD_WARN_EVENTS = new Set<string>([
+  'banner:onAdFailedToLoad',
+  'banner:show_failed',
+  'interstitial:onAdFailedToLoad',
+  'interstitial:onAdFailedToShow',
+  'interstitial:prepare_failed',
+  'interstitial:show_rejected',
+  'interstitial:unexpected_error',
+  'rewarded:onAdFailedToLoad',
+  'rewarded:onAdFailedToShow',
+  'rewarded:prepare_failed',
+  'rewarded:show_rejected',
+  'rewarded:unexpected_error',
+]);
 
 function formatErrorDetail(err: unknown): string {
   if (!err) return 'unknown_error';
@@ -430,6 +443,35 @@ function formatErrorDetail(err: unknown): string {
     }
   }
   return String(err);
+}
+
+function formatAdMobLoadError(err: unknown): string {
+  if (err && typeof err === 'object' && 'code' in err) {
+    const rawCode = (err as { code?: number | string }).code;
+    const code = Number(rawCode);
+    const msg = (err as { message?: string }).message ?? '';
+    const hint =
+      rawCode !== undefined && rawCode !== '' && Number.isFinite(code)
+        ? ADMOB_ERROR_HINTS[code]
+        : undefined;
+    return `code=${rawCode}${hint ? ` [${hint}]` : ''}${msg ? ` ${msg}` : ''}`.trim();
+  }
+  return formatErrorDetail(err);
+}
+
+function logAdWarn(event: string, detail?: unknown): void {
+  if (ADMOB_CONFIG.mode === 'production' && !PROD_LOGGED_AD_WARN_EVENTS.has(event)) {
+    return;
+  }
+  try {
+    if (detail !== undefined) {
+      console.warn(`[AdMob:${ADMOB_CONFIG.mode}] ${event}`, formatAdMobLoadError(detail));
+    } else {
+      console.warn(`[AdMob:${ADMOB_CONFIG.mode}] ${event}`);
+    }
+  } catch {
+    // Ignore console restrictions
+  }
 }
 
 /** Validates that an Ad Unit ID uses the "/" format (and is not an App ID with "~"). */
@@ -703,7 +745,7 @@ async function attachNativeAdListeners(): Promise<void> {
 
     await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (error) => {
       bannerLastEvent = 'failed_to_load';
-      bannerLastError = formatErrorDetail(error);
+      bannerLastError = formatAdMobLoadError(error);
       bannerLoading = false;
       bannerMounted = false;
       bannerVisible = false;
@@ -750,7 +792,7 @@ async function attachNativeAdListeners(): Promise<void> {
       interstitialPrepared = false;
       interstitialPreparedAtMonoMs = null;
       interstitialLastEvent = 'failed_to_load';
-      interstitialLastError = formatErrorDetail(error);
+      interstitialLastError = formatAdMobLoadError(error);
       logAdWarn('interstitial:onAdFailedToLoad', error);
     });
 
@@ -766,7 +808,7 @@ async function attachNativeAdListeners(): Promise<void> {
       interstitialPrepared = false;
       interstitialPreparedAtMonoMs = null;
       interstitialLastEvent = 'failed_to_show';
-      interstitialLastError = formatErrorDetail(error);
+      interstitialLastError = formatAdMobLoadError(error);
       logAdWarn('interstitial:onAdFailedToShow', error);
       if (activeInterstitialFlow) {
         const flow = activeInterstitialFlow;
@@ -800,7 +842,7 @@ async function attachNativeAdListeners(): Promise<void> {
       rewardedPrepared = false;
       rewardedPreparedAtMonoMs = null;
       rewardedLastEvent = 'failed_to_load';
-      rewardedLastError = formatErrorDetail(error);
+      rewardedLastError = formatAdMobLoadError(error);
       logAdWarn('rewarded:onAdFailedToLoad', error);
     });
 
@@ -813,7 +855,7 @@ async function attachNativeAdListeners(): Promise<void> {
     await AdMob.addListener(RewardAdPluginEvents.FailedToShow, (error) => {
       rewardedPrepared = false;
       rewardedLastEvent = 'failed_to_show';
-      rewardedLastError = formatErrorDetail(error);
+      rewardedLastError = formatAdMobLoadError(error);
       logAdWarn('rewarded:onAdFailedToShow', error);
       if (activeRewardedFlow) {
         const flow = activeRewardedFlow;
@@ -1013,6 +1055,7 @@ export async function preloadRewardedAd(): Promise<boolean> {
   }
 
   rewardedLastEvent = 'loading';
+  rewardedLastError = null;
   rewardedLoadPromise = (async () => {
     try {
       logAdInfo('rewarded:prepare_request', { adId, isTesting: ADMOB_CONFIG.isTesting });
@@ -1033,8 +1076,11 @@ export async function preloadRewardedAd(): Promise<boolean> {
       rewardedPrepared = false;
       rewardedPreparedAtMonoMs = null;
       rewardedLastEvent = 'failed_to_load';
-      rewardedLastError = formatErrorDetail(err);
-      logAdWarn('rewarded:prepare_failed', err);
+      const existingError = rewardedLastError as string | null;
+      if (!existingError || !existingError.startsWith('code=')) {
+        rewardedLastError = formatAdMobLoadError(err);
+      }
+      logAdWarn('rewarded:prepare_failed', rewardedLastError);
       return false;
     } finally {
       rewardedLoadPromise = null;
@@ -1062,6 +1108,7 @@ export async function preloadInterstitialAd(): Promise<boolean> {
   }
 
   interstitialLastEvent = 'loading';
+  interstitialLastError = null;
   interstitialLoadPromise = (async () => {
     try {
       logAdInfo('interstitial:prepare_request', { adId, isTesting: ADMOB_CONFIG.isTesting });
@@ -1082,8 +1129,11 @@ export async function preloadInterstitialAd(): Promise<boolean> {
       interstitialPrepared = false;
       interstitialPreparedAtMonoMs = null;
       interstitialLastEvent = 'failed_to_load';
-      interstitialLastError = formatErrorDetail(err);
-      logAdWarn('interstitial:prepare_failed', err);
+      const existingError = interstitialLastError as string | null;
+      if (!existingError || !existingError.startsWith('code=')) {
+        interstitialLastError = formatAdMobLoadError(err);
+      }
+      logAdWarn('interstitial:prepare_failed', interstitialLastError);
       return false;
     } finally {
       interstitialLoadPromise = null;

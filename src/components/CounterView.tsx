@@ -60,6 +60,8 @@ import {
   getNegotiationResistance,
   getPatienceLabel,
   getQuickRepairExpressFee,
+  getRepairAccidentRiskChance,
+  getRepairCostWithStock,
   hasAccessoryLicense,
   INSTALLMENT_PLAN_OPTIONS,
   InstallmentPlanDays,
@@ -101,6 +103,7 @@ import {
   ShopSignColor,
   ShopTier,
   SoldPhoneRecord,
+  SparePartId,
   StaffId,
   StaffRepairJob,
   UpgradeId,
@@ -213,6 +216,10 @@ interface CounterViewProps {
     forcedSuccess?: boolean,
     meta?: SoftwareRecoveryResultMeta
   ) => void;
+  spareParts?: Record<SparePartId, number>;
+  onCustomerWaitTick?: (decayAmount: number) => void;
+  onCustomerWaitTimeout?: () => void;
+  vipStoreThemeEnabled?: boolean;
   shakeTrigger: number;
 }
 
@@ -361,6 +368,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
   shopLevel,
   prestigeLevel = 0,
   radioStation = 'OFF',
+  vipStoreThemeEnabled = false,
   legacyPath,
   dealStreak,
   upgrades,
@@ -420,6 +428,9 @@ export const CounterView: React.FC<CounterViewProps> = ({
   onAcceptBulkAuction,
   onResolveWarranty,
   onResolveDataRecovery,
+  spareParts,
+  onCustomerWaitTick,
+  onCustomerWaitTimeout,
   shakeTrigger,
 }) => {
   const { lang, bi } = useLanguage();
@@ -435,7 +446,10 @@ export const CounterView: React.FC<CounterViewProps> = ({
   const [loupeInitialCategory, setLoupeInitialCategory] = useState<
     InspectionCategory | undefined
   >(undefined);
-  const [showSoftwareRecoveryModal, setShowSoftwareRecoveryModal] = useState(false);
+  const [recoveryStationMode, setRecoveryStationMode] = useState<
+    'SOFTWARE' | 'CLEAN_ROOM' | null
+  >(null);
+  const showSoftwareRecoveryModal = recoveryStationMode !== null;
   const [showEsnafReportModal, setShowEsnafReportModal] = useState(false);
   const [showPricingGuideModal, setShowPricingGuideModal] = useState(false);
   const [showInstallmentModal, setShowInstallmentModal] = useState(false);
@@ -448,6 +462,41 @@ export const CounterView: React.FC<CounterViewProps> = ({
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const teaBurstTimeoutRef = useRef<number | null>(null);
   const hasTeaBoilerActive = activeDecorations.includes('tea_boiler');
+
+  const livePatienceRef = useRef<number>(encounter?.patience ?? 100);
+  livePatienceRef.current = encounter?.patience ?? 100;
+
+  const isWaitingTimerPaused =
+    !encounter ||
+    encounter.outcome !== 'ACTIVE' ||
+    day === 1 ||
+    showLoupeModal ||
+    showSoftwareRecoveryModal ||
+    showEsnafReportModal ||
+    showPricingGuideModal ||
+    showInstallmentModal ||
+    Boolean(activeStoreEvent);
+
+  useEffect(() => {
+    if (isWaitingTimerPaused || !encounter || !onCustomerWaitTick) return;
+    const decayPerStep = encounter.teaServed ? 2 : 3;
+    const timer = window.setInterval(() => {
+      const current = livePatienceRef.current;
+      if (current <= 0) return;
+      if (current - decayPerStep <= 0) {
+        onCustomerWaitTimeout?.();
+      } else {
+        onCustomerWaitTick(decayPerStep);
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [
+    isWaitingTimerPaused,
+    encounter?.id,
+    encounter?.teaServed,
+    onCustomerWaitTick,
+    onCustomerWaitTimeout,
+  ]);
 
   const triggerEsnafProverb = (
     tone: NegotiationTone,
@@ -549,7 +598,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
     setPortraitFailed(false);
     setShowLoupeModal(false);
     setLoupeInitialCategory(undefined);
-    setShowSoftwareRecoveryModal(false);
+    setRecoveryStationMode(null);
     setShowEsnafReportModal(false);
     setShowPricingGuideModal(false);
     setShowInstallmentModal(false);
@@ -569,7 +618,42 @@ export const CounterView: React.FC<CounterViewProps> = ({
         )
       );
     } else if (encounter.type === 'TRADE_IN') {
-      setOfferPrice(roundPrice(encounter.customerPrice * 1.15));
+      const initIncomingVal = encounter.tradeInDevice
+        ? calculateMarketValue(
+            encounter.tradeInDevice,
+            true,
+            dailyNews,
+            upgrades,
+            day,
+            marketSupplyWave
+          )
+        : 0;
+      const initBookVal = Math.max(500, roundPrice(initIncomingVal * 0.85));
+      const givenCost =
+        encounter.device.purchasePrice + encounter.device.repairSpend;
+      const vadeMult = 1 + (encounter.installmentVadeRate ?? 0);
+      const maxCap = Math.max(
+        encounter.customerPrice + 500,
+        roundPrice(encounter.device.askingPrice * vadeMult - 500)
+      );
+      const maxBound = Math.max(
+        encounter.customerPrice + 250,
+        Math.min(
+          maxCap,
+          roundPrice(
+            Math.max(encounter.customerPrice + 1000, encounter.secretLimit * 1.35)
+          )
+        )
+      );
+      const stickerTargetDiff = roundPrice(encounter.device.askingPrice - initBookVal);
+      const safeProfitDiff = roundPrice(givenCost - initBookVal + 1000);
+      const smartStart = Math.max(
+        roundPrice(encounter.customerPrice * 1.15),
+        Math.min(stickerTargetDiff, Math.max(safeProfitDiff, roundPrice((encounter.customerPrice + stickerTargetDiff) / 2)))
+      );
+      setOfferPrice(
+        Math.max(encounter.customerPrice, Math.min(maxBound, smartStart))
+      );
     } else {
       setOfferPrice(encounter.customerPrice);
     }
@@ -683,6 +767,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
           teaServedOnCounter={false}
           teaBoilerFreshActive={teaBoilerFreshActive}
           shopSpirit={selectedTone}
+          vipStoreThemeEnabled={vipStoreThemeEnabled}
         />
         <div className="relative z-10 rounded-2xl border border-white/12 bg-[#141C27]/95 p-4 max-w-md shadow-2xl">
           <h2 className="font-display text-sm [@media(min-height:560px)]:text-base font-extrabold text-slate-100">
@@ -818,6 +903,13 @@ export const CounterView: React.FC<CounterViewProps> = ({
         roundPrice(valuation.asIsValue * 0.85)
       );
       const totalReceived = offerPrice + estTradeBookVal;
+      const customerTotalReceived = encounter.customerPrice + estTradeBookVal;
+      const customerOfferProfit = customerTotalReceived - givenCost;
+      const breakEvenCashDiff = Math.max(0, roundPrice(givenCost - estTradeBookVal));
+      const stickerCashDiff = Math.max(
+        0,
+        roundPrice(encounter.device.askingPrice - estTradeBookVal)
+      );
       const marketGap = offerPrice + incomingMarket - givenMarket;
       const marketDiffPct =
         givenMarket > 0 ? Math.round((marketGap / givenMarket) * 100) : 0;
@@ -852,6 +944,10 @@ export const CounterView: React.FC<CounterViewProps> = ({
         incomingMarket,
         estTradeBookVal,
         totalReceived,
+        customerTotalReceived,
+        customerOfferProfit,
+        breakEvenCashDiff,
+        stickerCashDiff,
         marketGap,
         marketDiffPct,
         estProfit,
@@ -985,6 +1081,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
         teaServedOnCounter={encounter.teaServed}
         teaBoilerFreshActive={teaBoilerFreshActive}
         shopSpirit={selectedTone}
+        vipStoreThemeEnabled={vipStoreThemeEnabled}
       />
 
       {/* FLOATING ESNAF VECİZELERİ SPEECH BUBBLES (NON-BLOCKING, COMPACT) */}
@@ -1020,109 +1117,74 @@ export const CounterView: React.FC<CounterViewProps> = ({
         </AnimatePresence>
       </div>
 
-      {/* SLIM SINGLE-LINE TOP BAR: NEWS + RADIO + QUEUE + ACTIVE QUEST */}
-      <div className="relative z-10 shrink-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 border-b border-white/10 bg-[#131A24]/95 px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] [@media(min-height:560px)]:text-[10px]">
+      {/* TOP TICKER STRIP: NEWS HEADLINE · RADIO · TEA BOILER · RENT/STREAK · QUEUE CHIPS · QUEST */}
+      <div className="relative z-10 shrink-0 flex items-center justify-between gap-1.5 border-b border-white/10 bg-[#121822]/92 backdrop-blur-sm px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[10.5px]">
         <button
           type="button"
           onClick={onOpenNewspaper}
-          className="inline-flex items-center gap-1 text-amber-200 hover:text-amber-100 min-w-0 flex-1 sm:flex-initial cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/25 bg-amber-500/10 px-2 py-0.5 text-amber-100 hover:bg-amber-500/20 min-w-0 flex-1 cursor-pointer transition-colors"
         >
           <Newspaper className="w-3 h-3 text-amber-400 shrink-0" />
-          {isWeekendFairDay(day) && (
-            <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold text-emerald-300 uppercase tracking-wide shrink-0 whitespace-nowrap">
-              <Sparkles className="w-2.5 h-2.5" />
-              {bi('2. El Fuarı', '2nd-Hand Fair')} ·
-            </span>
-          )}
-          <span className="truncate font-semibold">{locNews.headline}</span>
+          <span className="truncate font-bold">
+            {isWeekendFairDay(day) ? `🎪 ${bi('Hafta Sonu Fuarı', 'Weekend Fair')} · ` : ''}
+            {locNews.headline}
+          </span>
         </button>
 
-        {neighborhoodGossip && Math.abs(neighborhoodGossip.score) >= 2 && (
-          <span
-            title={neighborhoodGossip.headline}
-            className={`hidden md:inline-flex items-center gap-1 text-[9px] font-bold shrink-0 whitespace-nowrap ${
-              neighborhoodGossip.score >= 2 ? 'text-emerald-300' : 'text-rose-300'
-            }`}
-          >
-            {neighborhoodGossip.score >= 2
-              ? bi('Pasaj Dedikodusu: +Güven', 'Arcade Buzz: +Trust')
-              : bi('Pasaj Dedikodusu: Sert', 'Arcade Buzz: Tense')}
-          </span>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+          {onCycleRadio && activeDecorations.includes('vintage_radio') && (
+            <button
+              type="button"
+              onClick={onCycleRadio}
+              title={bi('Eski Pasaj Radyosu', 'Vintage Arcade Radio')}
+              className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9.5px] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                radioStation !== 'OFF'
+                  ? 'border-fuchsia-400/45 bg-fuchsia-500/18 text-fuchsia-200 animate-pulse'
+                  : 'border-white/10 bg-[#17202D] text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Radio className="w-3 h-3 shrink-0" />
+              <span className="hidden md:inline">
+                {radioStation === 'OFF' ? bi('Radyo', 'Radio') : RADIO_STATIONS_META[radioStation].freq}
+              </span>
+            </button>
+          )}
 
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0 max-w-full overflow-x-auto no-scrollbar">
-          {/* Interactive Eski Pasaj Radyosu Switcher */}
-          {onCycleRadio && activeDecorations.includes('vintage_radio') && (() => {
-            const stMeta = RADIO_STATIONS_META[radioStation];
-            const trackIdx = (day + queueIndex) % Math.max(1, stMeta.tracks.length);
-            const trackTitle = stMeta.tracks[trackIdx];
-            return (
-              <button
-                type="button"
-                onClick={onCycleRadio}
-                title={
-                  trackTitle
-                    ? `${stMeta.freq} · ${trackTitle}`
-                    : bi('Eski Pasaj Radyosunu Aç (Arabesk / 90lar Pop)', 'Turn on Vintage Radio (Arabesk / 90s Pop)')
-                }
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[9.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                  radioStation === 'ARABESK'
-                    ? 'border-amber-400/50 bg-amber-500/18 text-amber-200 hover:bg-amber-500/25'
-                    : radioStation === 'POP90'
-                    ? 'border-fuchsia-400/50 bg-fuchsia-500/18 text-fuchsia-200 hover:bg-fuchsia-500/25'
-                    : 'border-white/12 bg-[#1B2432] text-slate-300 hover:text-white'
-                }`}
-              >
-                <Radio className={`w-3 h-3 shrink-0 ${radioStation !== 'OFF' ? 'animate-pulse' : ''}`} />
-                <span className="hidden md:inline max-w-[140px] truncate">
-                  {radioStation === 'OFF'
-                    ? bi('Eski Radyo', 'Old Radio')
-                    : `${stMeta.freq} · ${trackTitle}`}
-                </span>
-                <span className="md:hidden">
-                  {radioStation === 'ARABESK'
-                    ? '94.2'
-                    : radioStation === 'POP90'
-                    ? '98.8'
-                    : bi('Radyo', 'Radio')}
-                </span>
-              </button>
-            );
-          })()}
-
-          {/* Interactive Çay Kazanı Fresh Brew Trigger */}
           {hasTeaBoilerActive && (
             <button
               type="button"
               disabled={teaBoilerCooldownSec > 0}
               onClick={triggerTeaBoilerFreshBrew}
-              title={bi(
-                'Bakır Çay Kazanı: Periyodik olarak taze çay dolar ve +4 Moral / +5 Sabır verir. Hazırken tıklayıp hemen taze dem çek!',
-                'Copper Tea Boiler: Periodically brews fresh tea (+4 Mood / +5 Patience). Tap when ready to pour immediately!'
-              )}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[9.5px] font-bold transition-colors whitespace-nowrap ${
+              title={bi('Bakır Çay Kazanı: Taze dem çek (+4 Moral / +5 Sabır)', 'Copper Tea Boiler: Brew fresh tea')}
+              className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9.5px] font-extrabold transition-colors whitespace-nowrap ${
                 teaBoilerFreshActive
-                  ? 'border-amber-300/75 bg-amber-500/25 text-amber-100'
+                  ? 'border-amber-300 bg-amber-500/25 text-amber-100 animate-bounce'
                   : teaBoilerCooldownSec > 0
-                  ? 'border-white/10 bg-[#171F2B] text-slate-400 cursor-default'
-                  : 'border-amber-400/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer'
+                  ? 'border-white/10 bg-[#17202D] text-slate-500 cursor-default'
+                  : 'border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25 cursor-pointer'
               }`}
             >
-              <Coffee className={`w-3 h-3 shrink-0 ${teaBoilerFreshActive ? 'animate-bounce text-amber-300' : 'text-amber-400'}`} />
-              <span className="hidden lg:inline">
-                {teaBoilerFreshActive
-                  ? bi('Taze Çay Doldu!', 'Fresh Brew!')
-                  : teaBoilerCooldownSec > 0
-                  ? bi(`Dem (${teaBoilerCooldownSec}s)`, `Brew (${teaBoilerCooldownSec}s)`)
-                  : bi('Taze Dem Çek', 'Pour Fresh Tea')}
-              </span>
-              <span className="lg:hidden font-mono">
-                {teaBoilerCooldownSec > 0 ? `${teaBoilerCooldownSec}s` : bi('Dem', 'Tea')}
+              <Coffee className="w-3 h-3 shrink-0" />
+              <span className="hidden md:inline">
+                {teaBoilerCooldownSec > 0 ? `${teaBoilerCooldownSec}s` : bi('Dem Çek', 'Brew Tea')}
               </span>
             </button>
           )}
 
-          {onOpenComplaintArchive && (
+          {todayRentDiscountPct > 0 && (
+            <span className="hidden xl:inline-flex items-center rounded-md border border-emerald-400/35 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9px] font-extrabold text-emerald-300 whitespace-nowrap">
+              {bi(`Kira -%${todayRentDiscountPct}`, `Rent -${todayRentDiscountPct}%`)}
+            </span>
+          )}
+
+          {dealStreak >= 2 && (
+            <span className="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-orange-400/40 bg-orange-500/18 px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-orange-200 whitespace-nowrap">
+              <Flame className="w-3 h-3 text-orange-400" />
+              {dealStreak}x
+            </span>
+          )}
+
+          {onOpenComplaintArchive && (openComplaintCount > 0 || complaintCount > 0) && (
             <button
               type="button"
               onClick={() => {
@@ -1130,58 +1192,30 @@ export const CounterView: React.FC<CounterViewProps> = ({
                 onOpenComplaintArchive();
               }}
               title={bi('Müşteri Şikayet Dosyası & Garanti Belgeleri', 'Customer Complaint File & Warranties')}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[9.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9.5px] font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
                 openComplaintCount > 0
-                  ? 'border-rose-400/55 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
-                  : 'border-white/12 bg-[#1B2432] text-slate-300 hover:text-white'
+                  ? 'border-rose-400/50 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
+                  : 'border-white/10 bg-[#17202D] text-slate-300 hover:text-white'
               }`}
             >
               <FolderOpen className="w-3 h-3 shrink-0" />
-              <span className="hidden lg:inline">
-                {bi('Şikayet Dosyası', 'Complaints')}
+              <span className="font-mono">
+                {openComplaintCount > 0 ? `${openComplaintCount}!` : complaintCount}
               </span>
-              <span className="lg:hidden">
-                {bi('Dosya', 'File')}
-              </span>
-              {(complaintCount > 0 || openComplaintCount > 0) && (
-                <span className="font-mono text-[9px] font-extrabold text-amber-300">
-                  {openComplaintCount > 0 ? `${openComplaintCount}!` : complaintCount}
-                </span>
-              )}
             </button>
           )}
 
-          {dealStreak >= 2 && (
-            <span className="inline-flex items-center gap-0.5 font-mono text-[10px] font-extrabold text-amber-300">
-              <Flame className="w-3 h-3 text-amber-400" />
-              {dealStreak}x
-            </span>
-          )}
-
-          {todayRentDiscountPct > 0 && (
-            <span
-              title={bi(
-                `Pasaj yönetimi bugünkü kirada %${Math.round(todayRentDiscountPct * 100)} indirim uyguladı!`,
-                `Arcade management applied a ${Math.round(todayRentDiscountPct * 100)}% discount on today's rent!`
-              )}
-              className="inline-flex items-center gap-1 rounded-md border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold text-emerald-300 whitespace-nowrap"
-            >
-              <Building2 className="w-2.5 h-2.5" />
-              {bi('Kira', 'Rent')} -%{Math.round(todayRentDiscountPct * 100)}
-            </span>
-          )}
-
-          {/* Mini Queue Chips */}
-          <div className="hidden sm:flex items-center gap-0.5">
+          {/* Queue Letter Chips + Counter */}
+          <div className="hidden lg:flex items-center gap-0.5 rounded-md border border-white/10 bg-[#0D131C] px-1.5 py-0.5">
             {queue.slice(0, 8).map((q, idx) => (
               <span
                 key={q.id}
-                className={`w-4 h-4 rounded text-[9px] font-mono font-extrabold flex items-center justify-center ${
-                  idx < queueIndex
-                    ? 'bg-emerald-500/20 text-emerald-300'
-                    : idx === queueIndex
+                className={`inline-flex h-4 w-4 items-center justify-center rounded text-[8.5px] font-mono font-extrabold ${
+                  idx === queueIndex
                     ? 'bg-amber-500 text-slate-950'
-                    : 'bg-white/8 text-slate-400'
+                    : idx < queueIndex
+                    ? 'bg-white/5 text-slate-500'
+                    : 'bg-white/10 text-slate-300'
                 }`}
               >
                 {queueCode(q.type)}
@@ -1189,12 +1223,16 @@ export const CounterView: React.FC<CounterViewProps> = ({
             ))}
           </div>
 
+          <span className="rounded-md border border-white/10 bg-[#0D131C] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-300 whitespace-nowrap">
+            #{queueIndex + 1}/{queueTotal}
+          </span>
+
           {activeQuest &&
             (readyQuest ? (
               <button
                 type="button"
                 onClick={() => onClaimDailyQuest(readyQuest.id)}
-                className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-slate-950 hover:bg-emerald-400 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[9.5px] font-extrabold text-slate-950 hover:bg-emerald-400 cursor-pointer whitespace-nowrap"
               >
                 <Target className="w-3 h-3" />
                 {bi('Ödül Al', 'Claim')} +{formatTRY(readyQuest.reward)}
@@ -1203,9 +1241,9 @@ export const CounterView: React.FC<CounterViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenMissions}
-                className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#1B2432] px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:bg-[#243042] cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center gap-1 rounded-md border border-sky-400/30 bg-sky-500/12 px-2 py-0.5 text-[9.5px] font-bold text-sky-200 hover:bg-sky-500/20 cursor-pointer whitespace-nowrap"
               >
-                <Target className="w-3 h-3 text-amber-400" />
+                <Target className="w-3 h-3 text-sky-300" />
                 <span className="max-w-[120px] truncate">{activeQuest.title}</span>
                 <span className="font-mono text-amber-300">
                   {activeQuest.progress}/{activeQuest.target}
@@ -1316,12 +1354,12 @@ export const CounterView: React.FC<CounterViewProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98 }}
             transition={{ duration: 0.16 }}
-            className="relative z-10 flex-1 h-full min-h-0 flex items-center justify-center px-2.5 pt-1.5 pb-14 sm:pb-16 overflow-hidden"
+            className="relative z-10 flex-1 h-full min-h-0 flex items-center justify-center px-2.5 py-2 sm:pb-12 overflow-hidden"
           >
-            <div className="w-full max-w-[440px] sm:max-w-[480px] max-h-full rounded-xl border border-white/12 bg-[#141C27]/95 shadow-2xl overflow-hidden flex flex-col">
-              <div className="shrink-0 border-b border-white/8 bg-[#101720] px-2.5 py-1 flex items-center justify-between text-responsive-sm">
+            <div className="w-full max-w-[460px] sm:max-w-[520px] max-h-full rounded-2xl border border-white/12 bg-[#141C27]/95 shadow-2xl overflow-hidden flex flex-col">
+              <div className="shrink-0 border-b border-white/8 bg-[#101720] px-3 py-1.5 flex items-center justify-between text-responsive-sm">
                 <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold truncate">
-                  <DoorOpen className="w-3 h-3 text-amber-400 shrink-0" />
+                  <DoorOpen className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   {bi(
                     'Kapı zili çaldı · Müşteri tezgaha geldi',
                     'Doorbell chimed · Customer approached counter'
@@ -1332,7 +1370,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
                 </span>
               </div>
 
-              <div className="flex-1 min-h-0 overflow-hidden p-2 [@media(min-height:560px)]:p-2.5 flex flex-row items-center gap-2 sm:gap-2.5">
+              <div className="flex-1 min-h-0 overflow-hidden p-2.5 sm:p-3 flex flex-row items-center gap-2.5">
                 <CustomerAvatar
                   name={encounter.customerName}
                   title={archetype.title}
@@ -1371,48 +1409,57 @@ export const CounterView: React.FC<CounterViewProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-responsive-sm text-slate-400 tabular-nums">
-                    <span>
-                      {encounter.type === 'TRADE_IN'
-                        ? bi('Takas', 'Trade')
-                        : bi('Konu', 'Item')}
-                      :{' '}
-                      <strong className="text-slate-100">
-                        {encounter.type === 'BULK_AUCTION'
-                          ? bi('2’li Kapalı Toptancı Kolisi', '2-Unit Sealed Mystery Box')
-                          : encounter.type === 'ACCESSORY_BUYER'
-                          ? bi(
-                              `${encounter.accessoryOrder?.length ?? 1} Çeşit Aksesuar`,
-                              `${encounter.accessoryOrder?.length ?? 1} Accessory Item(s)`
-                            )
-                          : encounter.type === 'TRADE_IN' && encounter.tradeInDevice
-                          ? bi(
-                              `Gelen ${encounter.tradeInDevice.model} ⇄ Giden ${encounter.device.model}`,
-                              `In: ${encounter.tradeInDevice.model} ⇄ Out: ${encounter.device.model}`
-                            )
-                          : `${encounter.device.brand} ${encounter.device.model} (${encounter.device.storage})`}
-                      </strong>
-                    </span>
-                    <span>
-                      {encounter.type === 'TRADE_IN'
-                        ? bi('Müşteri Üstüne Veriyor', 'Customer Pays Cash')
-                        : bi('İlk Fiyat', 'Opening')}
-                      :{' '}
-                      <strong
-                        className={`font-mono ${
-                          encounter.type === 'TRADE_IN'
-                            ? 'text-emerald-400'
-                            : 'text-amber-400'
-                        }`}
-                      >
-                        {encounter.type === 'TRADE_IN' ? '+' : ''}
-                        {formatTRY(encounter.customerPrice)}
-                      </strong>
-                    </span>
+                    {encounter.type === 'TRADE_IN' && encounter.tradeInDevice ? (
+                      <>
+                        <span>
+                          {bi('Senin Cihazın', 'Your Phone')}:{' '}
+                          <strong className="text-amber-300">
+                            {encounter.device.model} ({formatTRY(encounter.device.askingPrice)})
+                          </strong>
+                        </span>
+                        <span>
+                          {bi('Müşteri Veriyor', 'Customer Offers')}:{' '}
+                          <strong className="text-sky-200">
+                            {encounter.tradeInDevice.model}
+                          </strong>{' '}
+                          +{' '}
+                          <strong className="font-mono text-emerald-400">
+                            {formatTRY(encounter.customerPrice)} {bi('nakit', 'cash')}
+                          </strong>
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span>
+                          {bi('Konu', 'Item')}:{' '}
+                          <strong className="text-slate-100">
+                            {encounter.type === 'BULK_AUCTION'
+                              ? encounter.bundleDevices && encounter.bundleDevices.length > 0
+                                ? `${bi('2’li Kapalı Koli', '2-Unit Sealed Box')}: ${encounter.bundleDevices
+                                    .map((d) => `${d.brand} ${d.model}`)
+                                    .join(' + ')}`
+                                : bi('2’li Kapalı Toptancı Kolisi', '2-Unit Sealed Mystery Box')
+                              : encounter.type === 'ACCESSORY_BUYER'
+                              ? bi(
+                                  `${encounter.accessoryOrder?.length ?? 1} Çeşit Aksesuar`,
+                                  `${encounter.accessoryOrder?.length ?? 1} Accessory Item(s)`
+                                )
+                              : `${encounter.device.brand} ${encounter.device.model} (${encounter.device.storage})`}
+                          </strong>
+                        </span>
+                        <span>
+                          {bi('İlk Fiyat', 'Opening')}:{' '}
+                          <strong className="font-mono text-amber-400">
+                            {formatTRY(encounter.customerPrice)}
+                          </strong>
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 
-                {/* Visual Preview of Incoming Phone / Accessory */}
-                <div className="hidden sm:flex shrink-0 rounded-xl border border-white/10 bg-[#0E141D] p-1.5 items-center justify-center gap-1">
+                {/* Visual Preview of Incoming Phone / Accessory (visible on both portrait & landscape) */}
+                <div className="flex shrink-0 rounded-xl border border-white/10 bg-[#0E141D] p-1.5 items-center justify-center gap-1">
                   {encounter.type === 'ACCESSORY_BUYER' &&
                   encounter.accessoryOrder &&
                   encounter.accessoryOrder[0] ? (
@@ -1422,14 +1469,13 @@ export const CounterView: React.FC<CounterViewProps> = ({
                     />
                   ) : encounter.type === 'BULK_AUCTION' &&
                     encounter.bundleDevices ? (
-                    <div className="flex items-center -space-x-2">
+                    <div className="flex items-center gap-1">
                       {encounter.bundleDevices.slice(0, 2).map((d) => (
                         <PhoneModelThumb
                           key={d.uid}
                           device={d}
                           showBack
-                          silhouette
-                          className="w-8 h-12"
+                          className="w-8 h-14"
                         />
                       ))}
                     </div>
@@ -1457,12 +1503,12 @@ export const CounterView: React.FC<CounterViewProps> = ({
                 </div>
               </div>
 
-              <div className="shrink-0 border-t border-white/10 bg-[#1B1713]/92 px-2.5 py-1 flex items-center justify-between gap-2">
-                <span className="text-responsive-sm text-amber-200/85 truncate">
+              <div className="shrink-0 border-t border-white/10 bg-[#1B1713]/92 px-3 py-2 flex items-center justify-between gap-2">
+                <span className="text-responsive-sm text-amber-200/85 line-clamp-1">
                   {encounter.type === 'TRADE_IN'
                     ? bi(
-                        'Müşteri eski cihazını + nakit farkı verir; vitrindeki cihazını alır. Eski cihazı incele!',
-                        'Customer gives their old phone + cash difference for your showcase phone. Inspect it first!'
+                        'Müşteri eski cihazını + nakit farkı verir; vitrindeki cihazını alır.',
+                        'Customer gives old phone + cash difference for your showcase phone.'
                       )
                     : bi(
                         'Cihazı tezgaha alıp incele ve pazarlığa başla.',
@@ -1472,7 +1518,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
                 <button
                   type="button"
                   onClick={handlePlaceOnDesk}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1 text-responsive font-extrabold text-slate-950 hover:bg-amber-400 cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-responsive font-extrabold text-slate-950 hover:bg-amber-400 cursor-pointer whitespace-nowrap shrink-0 touch-manipulation"
                 >
                   <ArrowDownToLine className="w-3.5 h-3.5" />
                   {bi('Tezgaha Al', 'Place on Counter')}
@@ -1481,18 +1527,18 @@ export const CounterView: React.FC<CounterViewProps> = ({
             </div>
           </motion.div>
         ) : (
-          /* 3-COLUMN WORKBENCH (STACKS CLEANLY ON PORTRAIT PHONES, ZERO-SCROLL ON LANDSCAPE/TABLET) */
+          /* ZERO-SCROLL 3-COLUMN LANDSCAPE WORKBENCH */
           <motion.div
             key={`desk_${encounter.id}`}
-            initial={{ opacity: 0, y: 6 }}
+            initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.16 }}
             className="relative z-10 flex-1 h-full min-h-0 grid grid-cols-12 gap-1.5 [@media(min-height:560px)]:gap-2 p-1.5 [@media(min-height:560px)]:p-2 overflow-hidden"
           >
-            {/* COLUMN 1: CUSTOMER, MOOD/PATIENCE & CHAT (4 cols) */}
-            <section className="col-span-4 flex flex-col min-h-0 h-full rounded-xl border border-white/10 bg-[#151D28] p-1.5 [@media(min-height:560px)]:p-2 gap-1 [@media(min-height:560px)]:gap-1.5 overflow-hidden">
-              {/* Avatar + Name + Patience */}
-              <div className="shrink-0 flex items-center gap-2 border-b border-white/8 pb-1 [@media(min-height:560px)]:pb-1.5">
+            {/* COLUMN 1: CUSTOMER, PATIENCE, MOOD & CHAT (4 cols) */}
+            <section className="col-span-4 flex flex-col min-h-0 h-full rounded-xl border border-white/10 bg-[#121822]/92 backdrop-blur-sm p-1.5 [@media(min-height:560px)]:p-2 gap-1 [@media(min-height:560px)]:gap-1.5 overflow-hidden">
+              {/* Avatar + Name + Patience & Mood Bars */}
+              <div className="shrink-0 rounded-xl border border-white/8 bg-[#0E141D] p-1.5 [@media(min-height:560px)]:p-2 flex items-center gap-2">
                 <CustomerAvatar
                   name={encounter.customerName}
                   title={archetype.title}
@@ -1507,37 +1553,35 @@ export const CounterView: React.FC<CounterViewProps> = ({
                   onPortraitError={() => setPortraitFailed(true)}
                   shakeKey={shakeTrigger}
                 />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center justify-between gap-1.5">
                     <span className="text-responsive font-extrabold text-slate-50 truncate">
                       {encounter.customerName}
                     </span>
-                    <span className="text-responsive-sm font-bold text-amber-300 shrink-0">
+                    <span className="rounded bg-amber-500/18 border border-amber-400/35 px-1.5 py-0.2 text-[8.5px] font-extrabold text-amber-300 shrink-0">
                       {roleText}
                     </span>
                   </div>
                   <div className="text-responsive-sm text-slate-400 truncate">
                     {archetype.title}
                   </div>
-                  {(encounter.referralNote || encounter.regularNote) && (
-                    <div
-                      className={`text-[9px] font-semibold truncate mt-0.5 ${
-                        encounter.referralNote?.includes('-Sabır')
-                          ? 'text-rose-300'
-                          : 'text-emerald-300'
-                      }`}
-                    >
-                      {encounter.referralNote ?? encounter.regularNote}
-                    </div>
-                  )}
-                  {/* Patience Mini Bar */}
-                  <div className="mt-0.5 [@media(min-height:560px)]:mt-1 space-y-0.5">
-                    <div className="flex justify-between text-responsive-sm tabular-nums">
-                      <span className="text-slate-400">
+
+                  {/* Patience Bar */}
+                  <div className="space-y-0.5 tabular-nums">
+                    <div className="flex items-center justify-between text-[8.5px]">
+                      <span className="text-slate-400 font-semibold inline-flex items-center gap-0.5">
                         {bi('Sabır', 'Patience')}
+                        {!isWaitingTimerPaused && (
+                          <span
+                            title={bi('Müşteri bekliyor — çok bekletirsen ayrılır!', 'Customer waiting — don’t keep them waiting too long!')}
+                            className="text-[8px] text-amber-300/90"
+                          >
+                            ⏳
+                          </span>
+                        )}
                       </span>
                       <span
-                        className={`font-bold ${
+                        className={`font-mono font-extrabold ${
                           patienceInfo.tone === 'positive'
                             ? 'text-emerald-300'
                             : patienceInfo.tone === 'warning'
@@ -1545,7 +1589,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
                             : 'text-rose-300'
                         }`}
                       >
-                        {patienceInfo.text} %{Math.round(encounter.patience)}
+                        %{Math.round(encounter.patience)}
                       </span>
                     </div>
                     <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
@@ -1555,7 +1599,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
                             ? 'bg-emerald-400'
                             : patienceInfo.tone === 'warning'
                             ? 'bg-amber-400'
-                            : 'bg-rose-500'
+                            : 'bg-rose-400'
                         }`}
                         style={{
                           width: `${Math.max(0, Math.min(100, encounter.patience))}%`,
@@ -1563,48 +1607,44 @@ export const CounterView: React.FC<CounterViewProps> = ({
                       />
                     </div>
                   </div>
+
+                  {/* Mood Gradient Bar */}
+                  <div className="space-y-0.5 tabular-nums">
+                    <div className="flex items-center justify-between text-[8.5px]">
+                      <span className="text-slate-400 font-semibold">
+                        {bi('Moral', 'Mood')}
+                      </span>
+                      <span className="font-bold text-amber-200">
+                        {moodInfo.simpleLabel} ({Math.round(encounter.moodScore)})
+                      </span>
+                    </div>
+                    <div className="relative h-1.5 rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400">
+                      <div
+                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-2.5 w-2.5 rounded-full bg-white border border-slate-950 shadow transition-all"
+                        style={{ left: `${moodMarkerLeft}%` }}
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Mood Visual Meter with Gradient Track */}
-              <div className="shrink-0 rounded-lg border border-white/8 bg-[#0E141D] px-2 py-0.5 [@media(min-height:560px)]:px-2.5 [@media(min-height:560px)]:py-1 space-y-0.5">
-                <div className="flex items-center justify-between gap-1.5 text-responsive-sm">
-                  <span className="inline-flex items-center gap-1 font-bold text-slate-100 truncate">
-                    <span className="text-xs leading-none">{moodInfo.emoji}</span>
-                    <span>{moodInfo.simpleLabel}</span>
-                    <span className="text-slate-400 font-normal hidden lg:inline">
-                      · {moodInfo.label}
-                    </span>
-                  </span>
-                  <span className="font-mono text-responsive-sm text-amber-300 font-bold tabular-nums shrink-0">
-                    {Math.round(encounter.moodScore)}/100
-                  </span>
-                </div>
-                <div className="relative h-1.5 rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400">
-                  <div
-                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-white border-2 border-[#0E141D] shadow"
-                    style={{ left: `${moodMarkerLeft}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* Chat Log — Contained Internal Scroll, Full Message Text Without Clipping */}
+              {/* Chat Log — Zero-Scroll Latest Messages */}
               <div
                 ref={chatScrollRef}
-                className="flex-1 min-h-0 overflow-y-auto pasaj-scroll overscroll-contain touch-pan-y pr-0.5"
+                className="flex-1 min-h-0 overflow-hidden"
               >
-                <div className="min-h-full flex flex-col justify-end gap-1">
-                  {encounter.messages.map((msg) => (
+                <div className="h-full flex flex-col justify-end gap-1">
+                  {encounter.messages.slice(-3).map((msg) => (
                     <div
                       key={msg.id}
-                      className={`shrink-0 rounded-lg px-2 py-1 [@media(min-height:560px)]:px-2.5 [@media(min-height:560px)]:py-1.5 text-responsive leading-snug break-words whitespace-pre-wrap ${
+                      className={`shrink-0 rounded-xl border px-2 py-1 text-responsive leading-tight break-words whitespace-pre-wrap ${
                         msg.speaker === 'player'
-                          ? 'ml-3 bg-amber-500/14 border border-amber-400/25 text-amber-100'
+                          ? 'ml-3 border-amber-400/30 bg-amber-500/14 text-amber-50'
                           : msg.tone === 'positive'
-                          ? 'mr-1.5 bg-emerald-500/12 border border-emerald-400/25 text-emerald-100'
+                          ? 'mr-2 border-emerald-400/30 bg-emerald-500/14 text-emerald-50'
                           : msg.tone === 'danger'
-                          ? 'mr-1.5 bg-rose-500/12 border border-rose-400/25 text-rose-100'
-                          : 'mr-1.5 bg-[#1D2736] border border-white/8 text-slate-100'
+                          ? 'mr-2 border-rose-400/35 bg-rose-500/14 text-rose-100'
+                          : 'mr-2 border-white/10 bg-[#1A2331] text-slate-100'
                       }`}
                     >
                       {localizeDynamicLine(msg.text, lang)}
@@ -1613,9 +1653,9 @@ export const CounterView: React.FC<CounterViewProps> = ({
                 </div>
               </div>
 
-              {/* Archetype Trait Tip */}
-              <div className="shrink-0 rounded-lg bg-[#0E141D] border border-white/6 px-2 py-0.5 [@media(min-height:560px)]:px-2.5 [@media(min-height:560px)]:py-1 text-responsive-sm text-slate-300 truncate">
-                <strong className="text-amber-300">{bi('İpucu', 'Tip')}:</strong>{' '}
+              {/* Archetype Tip Box (hidden on short landscape screens to keep chat spacious) */}
+              <div className="hidden [@media(min-height:500px)]:block shrink-0 rounded-lg border border-white/8 bg-[#0E141D] px-2 py-1 text-responsive-sm text-slate-300 truncate">
+                <span className="font-bold text-amber-300">{bi('İpucu:', 'Tip:')}</span>{' '}
                 {archetype.traitSummary}
               </div>
             </section>
@@ -1623,7 +1663,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
             {/* COLUMN 2: INTERACTIVE PHONE MODEL VISUAL & INSPECTION MAT (4 cols) */}
             <section
               data-tour="tour-inspect"
-              className="col-span-4 flex flex-col min-h-0 h-full rounded-xl border border-white/10 bg-[#151D28] p-1.5 sm:p-2 gap-1 overflow-hidden"
+              className="col-span-4 flex flex-col min-h-0 h-full rounded-xl border border-white/10 bg-[#121822]/92 backdrop-blur-sm p-1.5 [@media(min-height:560px)]:p-2 gap-1 [@media(min-height:560px)]:gap-1.5 overflow-hidden"
             >
               {encounter.type === 'ACCESSORY_BUYER' && encounter.accessoryOrder ? (
                 <div className="flex-1 h-full min-h-0 flex flex-col gap-1.5 overflow-hidden">
@@ -1780,12 +1820,12 @@ export const CounterView: React.FC<CounterViewProps> = ({
                   <div className="shrink-0 rounded-lg border border-sky-400/25 bg-sky-500/10 px-2.5 py-1.5 text-responsive-sm text-slate-200 text-center">
                     {encounter.dataRecoveryJob.wipeRisk
                       ? bi(
-                          'USB Masası: Başarılı kurtarmada yüksek bahşiş; hatalı senkronizasyon veriyi SİLEBİLİR!',
-                          'USB Desk: High tip on perfect sync; failed sync can WIPE customer data!'
+                          'Teşhis + Manuel Senkron: Kusursuz senkronda yüksek bahşiş; hatalı senkron veriyi SİLEBİLİR!',
+                          'Diagnostic + Sync: High tip on perfect sync; failed sync can WIPE customer data!'
                         )
                       : bi(
-                          'Yazılım lisansı daha ekonomiktir ama risk taşır; Temiz Oda %100 garantilidir.',
-                          'Software tool is cheaper but risky; Clean Room Lab guarantees 100% recovery.'
+                          'Ön teşhis ve canlı müdahale gerekir · Temiz Oda Lab BGA çip okuma ile yüksek başarı sunar.',
+                          'Live diagnostic & bench action required · Clean Room Lab uses BGA chip-off for high accuracy.'
                         )}
                   </div>
                 </div>
@@ -1838,8 +1878,8 @@ export const CounterView: React.FC<CounterViewProps> = ({
               })() : (
                 /* STANDARD DEVICE INSPECTION & LIVE PHONE MODEL VISUAL */
                 <>
-                  {/* Compact Device Tech Header (Pinned Top) */}
-                  <div className="shrink-0 rounded-lg border border-white/10 bg-[#0E141D] px-2 py-1 space-y-0.5 tabular-nums">
+                  {/* Compact Device Header Box */}
+                  <div className="shrink-0 rounded-xl border border-white/8 bg-[#0E141D] px-2.5 py-1.5 space-y-1 tabular-nums">
                     <div className="flex items-center justify-between gap-1.5">
                       <div className="min-w-0">
                         <div className="text-responsive font-extrabold text-slate-50 truncate leading-tight">
@@ -1944,16 +1984,19 @@ export const CounterView: React.FC<CounterViewProps> = ({
                     </div>
 
                     {encounter.type === 'TRADE_IN' && encounter.tradeInDevice && (
-                      <div className="flex items-center justify-between gap-1.5 border-t border-white/8 pt-0.5 text-responsive-sm text-sky-200 min-w-0">
-                        <span className="inline-flex items-center gap-1 font-semibold truncate min-w-0">
-                          <ArrowLeftRight className="w-2.5 h-2.5 shrink-0 text-sky-400" />
-                          <span className="truncate">
-                            {bi('Giden:', 'Out:')} {encounter.device.brand}{' '}
-                            {encounter.device.model}
+                      <div className="flex items-center justify-between gap-1.5 border-t border-white/8 pt-1 text-responsive-sm text-sky-200 min-w-0">
+                        <span className="inline-flex items-center gap-1 font-bold truncate min-w-0">
+                          <ArrowLeftRight className="w-2.5 h-2.5 shrink-0 text-amber-400" />
+                          <span className="truncate text-amber-200">
+                            {bi('Verdiğin:', 'Yours:')} {encounter.device.model}
                           </span>
                         </span>
-                        <span className="font-mono font-bold text-slate-200 whitespace-nowrap shrink-0">
-                          {bi('Etiket', 'Tag')} {formatTRY(encounter.device.askingPrice)}
+                        <span className="font-mono text-[9px] font-bold text-slate-200 whitespace-nowrap shrink-0">
+                          {bi('Etiket', 'Tag')} <strong className="text-amber-300">{formatTRY(encounter.device.askingPrice)}</strong>
+                          {' · '}
+                          <span className="text-slate-400">
+                            {bi('Mal.', 'Cost')} {formatTRY(encounter.device.purchasePrice + encounter.device.repairSpend)}
+                          </span>
                         </span>
                       </div>
                     )}
@@ -2041,88 +2084,58 @@ export const CounterView: React.FC<CounterViewProps> = ({
                         repairedList.length > 0 || isOverseas || otherDefects.length > 0;
 
                       return (
-                        <div className="shrink-0 rounded-lg border border-white/10 bg-[#0E141D] px-2 py-1.5 space-y-1 text-responsive-sm">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="font-bold text-slate-200 truncate">
-                              {encounter.type === 'TRADE_IN'
-                                ? bi('Verdiğin Vitrin Cihazı', 'Your Showcase Phone')
-                                : bi('Cihaz Geçmişi', 'Device History')}
-                            </span>
+                        <div className="shrink-0 rounded-lg border border-white/10 bg-[#0E141D] p-1.5 space-y-1 text-responsive-sm">
+                          <div className="flex flex-wrap items-center gap-1">
                             <span
-                              className={`rounded px-1 py-0.2 font-mono text-[8px] font-extrabold shrink-0 whitespace-nowrap ${
+                              className={`rounded px-1.5 py-0.5 text-[8.5px] font-extrabold ${
                                 isOverseas
-                                  ? 'bg-rose-500/20 text-rose-300 border border-rose-400/35'
-                                  : 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
+                                  ? 'border border-amber-400/40 bg-amber-500/15 text-amber-200'
+                                  : 'border border-emerald-400/35 bg-emerald-500/12 text-emerald-300'
                               }`}
                             >
                               {isOverseas
-                                ? bi(
-                                    `YURTDIŞI · 📡 ${outDevice.overseasDaysLeft ?? 6}g`,
-                                    `OVERSEAS · 📡 ${outDevice.overseasDaysLeft ?? 6}d`
-                                  )
-                                : bi('TR KAYITLI', 'TR IMEI')}
+                                ? bi(`Yurtdışı · ${outDevice.overseasDaysLeft ?? 6}g`, `Overseas · ${outDevice.overseasDaysLeft ?? 6}d`)
+                                : bi('TR Kayıtlı', 'TR IMEI')}
                             </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-1">
-                            {repairedList.length > 0 ? (
-                              <span className="rounded bg-amber-500/15 border border-amber-400/30 px-1.5 py-0.2 text-amber-200 font-semibold truncate max-w-full">
-                                {bi('Değişen:', 'Replaced:')}{' '}
-                                {repairedList
-                                  .map((d) => getLocalizedDefect(d, lang).shortLabel)
-                                  .join(', ')}
-                              </span>
-                            ) : (
-                              <span className="rounded bg-emerald-500/12 px-1.5 py-0.2 text-emerald-300 font-semibold">
-                                {bi('Tamirsiz / Orijinal', 'Untouched / Original')}
-                              </span>
-                            )}
-                            {outDevice.cosmeticRefurbished && (
-                              <span className="rounded bg-cyan-500/20 border border-cyan-400/35 px-1.5 py-0.2 text-cyan-200 font-bold">
-                                ✨ {bi('Sıfır Ayarında', 'Like-New')}
-                              </span>
-                            )}
+                            <span className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[8.5px] font-bold text-slate-200 truncate max-w-[140px]">
+                              {repairedList.length > 0
+                                ? `${bi('Değişen:', 'Fixed:')} ${repairedList.map((d) => getLocalizedDefect(d, lang).shortLabel).join(', ')}`
+                                : bi('Orijinal', 'Original')}
+                            </span>
                             {outDevice.qcTested && (
-                              <span className="rounded bg-emerald-500/18 border border-emerald-400/35 px-1.5 py-0.2 text-emerald-200 font-bold">
-                                ✓ {bi('Test Edildi', 'QC Passed')}
-                              </span>
-                            )}
-                            {outDevice.lastRepairQuality === 'ROUGH' && (
-                              <span className="rounded bg-rose-500/20 px-1.5 py-0.2 text-rose-300 font-bold">
-                                {bi('⚠ Kaba İşçilik', '⚠ Rough Repair')}
+                              <span className="rounded border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[8.5px] font-extrabold text-sky-200">
+                                {bi('Testli ✓', 'QC ✓')}
                               </span>
                             )}
                           </div>
 
-                          <div className="flex items-center gap-1.5 pt-0.5">
+                          <div className="flex items-center gap-1">
                             <button
                               type="button"
                               onClick={() => {
                                 soundFX.playClick();
                                 setShowEsnafReportModal(true);
                               }}
-                              className="flex-1 rounded-md border border-amber-400/45 bg-amber-500/15 px-2 py-1 text-responsive-sm font-extrabold text-amber-200 hover:bg-amber-500/25 cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
+                              className="flex-1 rounded-md border border-amber-400/35 bg-amber-500/12 px-2 py-1 text-responsive-sm font-extrabold text-amber-200 hover:bg-amber-500/20 cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
                             >
-                              <ClipboardCheck className="w-3 h-3 shrink-0" />
-                              {bi('Esnaf Onarım Raporu', 'Merchant Report')}
+                              <ClipboardCheck className="w-3 h-3 text-amber-300 shrink-0" />
+                              {bi('Onarım Raporu', 'Report')}
                             </button>
 
                             {needsDisclosure && encounter.outcome === 'ACTIVE' && onDiscloseBuyer && (
                               encounter.buyerDisclosed ? (
-                                <div className="flex items-center gap-1 text-emerald-300 font-bold shrink-0 px-1">
+                                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/15 px-2 py-1 text-emerald-200 font-extrabold shrink-0">
                                   <ShieldCheck className="w-3 h-3 shrink-0" />
-                                  <span className="text-responsive-sm whitespace-nowrap">
-                                    {bi('Beyan ✓', 'Disclosed ✓')}
-                                  </span>
-                                </div>
+                                  {bi('Beyan ✓', 'Disclosed ✓')}
+                                </span>
                               ) : (
                                 <button
                                   type="button"
                                   onClick={onDiscloseBuyer}
-                                  className="flex-1 rounded-md border border-sky-400/45 bg-sky-500/15 px-2 py-1 text-responsive-sm font-extrabold text-sky-200 hover:bg-sky-500/25 cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
+                                  className="flex-1 rounded-md border border-sky-400/40 bg-sky-500/15 px-2 py-1 text-responsive-sm font-extrabold text-sky-200 hover:bg-sky-500/25 cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap"
                                 >
-                                  <ShieldCheck className="w-3 h-3 shrink-0" />
-                                  {bi('Dürüst Beyan Et', 'Disclose')}
+                                  <ShieldCheck className="w-3 h-3 text-sky-300 shrink-0" />
+                                  {bi('Dürüst Beyan', 'Disclose')}
                                 </button>
                               )
                             )}
@@ -2229,141 +2242,141 @@ export const CounterView: React.FC<CounterViewProps> = ({
                       (cat) => !inspectedTarget.inspected[cat]
                     );
                     return (
-                      <div className="shrink-0 flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openHandsOnInspect(firstPending)}
-                          className={`flex-1 min-w-0 h-[28px] [@media(min-height:560px)]:h-[32px] rounded-xl border px-2 flex items-center justify-between gap-1.5 text-[10px] sm:text-[10.5px] font-extrabold transition-colors cursor-pointer touch-manipulation ${
-                            all4Inspected
-                              ? 'border-emerald-400/40 bg-emerald-500/12 text-emerald-200 hover:bg-emerald-500/20'
-                              : 'border-amber-400/60 bg-amber-500/18 text-amber-200 hover:bg-amber-500/28 shadow-sm'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-1 min-w-0">
-                            {all4Inspected ? (
-                              <Check className="w-3 h-3 text-emerald-400 shrink-0" />
-                            ) : (
-                              <Search className="w-3 h-3 text-amber-400 shrink-0" />
-                            )}
-                            <span className="truncate">
-                              {all4Inspected
-                                ? bi('Ekspertiz Tamam', 'Inspected')
-                                : bi('Elle Ekspertiz', 'Hands-On Inspect')}
+                      <div className="shrink-0 space-y-1 pt-0.5">
+                        {!all4Inspected && (
+                          <div className="rounded-md border border-rose-400/35 bg-rose-500/10 px-1.5 py-0.5 text-[8.5px] font-bold text-rose-200 truncate">
+                            {!inspectedTarget.inspected.imei
+                              ? bi(
+                                  '⚠ IMEI & Ekspertiz eksik (gizli arıza / klon riski!)',
+                                  '⚠ IMEI & Inspection incomplete (hidden fault / clone risk!)'
+                                )
+                              : bi(
+                                  `⚠ Ekspertiz ${inspectedCount}/4 (gizli arıza riski!)`,
+                                  `⚠ Inspection ${inspectedCount}/4 (hidden fault risk!)`
+                                )}
+                          </div>
+                        )}
+                        {/* Row 1: Primary Ekspertiz CTA (+ Pro Auto-Scan if owned) */}
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openHandsOnInspect(firstPending)}
+                            className={`flex-1 min-w-0 h-[28px] rounded-lg border px-2 flex items-center justify-between gap-1.5 text-[10px] font-extrabold transition-colors cursor-pointer touch-manipulation whitespace-nowrap ${
+                              all4Inspected
+                                ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/22'
+                                : 'border-amber-400/60 bg-amber-500 text-slate-950 hover:bg-amber-400 shadow-sm'
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-1.5 min-w-0">
+                              {all4Inspected ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                              ) : (
+                                <Search className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <span>
+                                {all4Inspected
+                                  ? bi('Ekspertiz Tamam', 'Inspected')
+                                  : bi('Ekspertiz', 'Inspect')}
+                              </span>
                             </span>
-                          </span>
-                          <span className="inline-flex items-center gap-1 shrink-0">
-                            <span className="inline-flex items-center gap-0.5">
-                              {INSPECTION_ORDER.map((cat) => {
-                                const done = inspectedTarget.inspected[cat];
-                                const hasFault = inspectedTarget.defects.some(
-                                  (d) => DEFECT_CATALOG[d].category === cat
-                                );
-                                return (
-                                  <span
-                                    key={cat}
-                                    className={`w-1.5 h-1.5 rounded-full ${
-                                      !done
-                                        ? 'bg-white/20'
-                                        : hasFault
-                                        ? 'bg-rose-400'
-                                        : 'bg-emerald-400'
-                                    }`}
-                                  />
-                                );
-                              })}
-                            </span>
-                            <span className="font-mono text-[9.5px] opacity-90">
+                            <span className="font-mono text-[9.5px] opacity-90 shrink-0 tabular-nums">
                               {inspectedCount}/4
                             </span>
-                          </span>
-                        </button>
-
-                        {upgrades.includes('pro_diagnostic') && !all4Inspected && (
-                          <button
-                            type="button"
-                            onClick={onInspectAll}
-                            title={bi(
-                              'Pro Ekspertiz İstasyonu: 4 kontrolü + aCloud/FRP kilidini tek tuşla tara!',
-                              'Pro Diagnostic Station: Scan all 4 checks + aCloud/FRP lock in one click!'
-                            )}
-                            className="shrink-0 h-[28px] [@media(min-height:560px)]:h-[32px] rounded-xl border border-cyan-400/55 bg-cyan-500/20 px-2 inline-flex items-center gap-1 text-[9.5px] sm:text-[10px] font-extrabold text-cyan-100 hover:bg-cyan-500/30 cursor-pointer whitespace-nowrap touch-manipulation"
-                          >
-                            <Zap className="w-3 h-3 text-cyan-300 shrink-0" />
-                            <span>{bi('Tümünü Tara', 'Scan All')}</span>
                           </button>
-                        )}
 
-                        {encounter.type === 'SELLER' && onCheckAccountLock && (
-                          <button
-                            type="button"
-                            disabled={Boolean(encounter.accountLockChecked)}
-                            onClick={onCheckAccountLock}
-                            title={bi(
-                              'Satıcıdan aCloud / Google Hesabından çıkış yapıp cihazı sıfırlamasını iste (Kilitsiz alım garantisi)',
-                              'Ask seller to sign out of aCloud / Google FRP & reset before buying'
-                            )}
-                            className={`shrink-0 h-[28px] [@media(min-height:560px)]:h-[32px] rounded-xl border px-1.5 inline-flex items-center gap-1 text-[9px] sm:text-[9.5px] font-extrabold transition-colors whitespace-nowrap touch-manipulation ${
-                              encounter.accountLockExposed
-                                ? 'border-rose-400/65 bg-rose-500/22 text-rose-200 cursor-default'
-                                : encounter.accountLockChecked
-                                ? 'border-emerald-400/50 bg-emerald-500/18 text-emerald-200 cursor-default'
-                                : 'border-amber-400/45 bg-amber-500/14 text-amber-200 hover:bg-amber-500/24 cursor-pointer'
-                            }`}
-                          >
-                            {encounter.accountLockExposed ? (
-                              <>
-                                <ShieldAlert className="w-3 h-3 text-rose-300 shrink-0" />
-                                <span>{bi('KİLİTLİ!', 'LOCKED!')}</span>
-                              </>
-                            ) : encounter.accountLockChecked ? (
-                              <>
-                                <ShieldCheck className="w-3 h-3 text-emerald-300 shrink-0" />
-                                <span>{bi('aCloud ✓', 'aCloud ✓')}</span>
-                              </>
-                            ) : (
-                              <>
-                                <ShieldCheck className="w-3 h-3 text-amber-300 shrink-0" />
-                                <span>{bi('aCloud/FRP', 'aCloud/FRP')}</span>
-                              </>
-                            )}
-                          </button>
-                        )}
+                          {upgrades.includes('pro_diagnostic') && !all4Inspected && (
+                            <button
+                              type="button"
+                              onClick={onInspectAll}
+                              title={bi(
+                                'Pro Ekspertiz İstasyonu: 4 kontrolü + aCloud/FRP kilidini tek tuşla tara!',
+                                'Pro Diagnostic Station: Scan all 4 checks + aCloud/FRP lock in one click!'
+                              )}
+                              className="shrink-0 h-[28px] rounded-lg border border-sky-400/45 bg-sky-500/18 px-2 inline-flex items-center gap-1 text-[10px] font-extrabold text-sky-200 hover:bg-sky-500/28 cursor-pointer whitespace-nowrap touch-manipulation"
+                            >
+                              <Zap className="w-3 h-3 text-sky-300 shrink-0" />
+                              <span>{bi('Tara', 'Scan')}</span>
+                            </button>
+                          )}
+                        </div>
 
-                        {encounter.type === 'SELLER' && onRequestSellerContract && (
-                          <button
-                            type="button"
-                            disabled={Boolean(encounter.idContractChecked)}
-                            onClick={onRequestSellerContract}
-                            title={bi(
-                              'Satıcıdan TC Kimlik iste & 2. El Alım-Satım Sözleşmesi imzalat (Çalıntı şüphesini yakalar, yasal koruma sağlar)',
-                              'Request Seller ID & sign 2nd-hand Purchase Contract (exposes stolen phones & provides legal protection)'
-                            )}
-                            className={`shrink-0 h-[28px] [@media(min-height:560px)]:h-[32px] rounded-xl border px-1.5 inline-flex items-center gap-1 text-[9px] sm:text-[9.5px] font-extrabold transition-colors whitespace-nowrap touch-manipulation ${
-                              encounter.contractSigned
-                                ? 'border-emerald-400/50 bg-emerald-500/18 text-emerald-200 cursor-default'
-                                : encounter.sellerRefusedId
-                                ? 'border-rose-400/60 bg-rose-500/20 text-rose-200 cursor-default'
-                                : 'border-sky-400/50 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25 cursor-pointer'
-                            }`}
-                          >
-                            {encounter.contractSigned ? (
-                              <>
-                                <FileCheck2 className="w-3 h-3 text-emerald-300 shrink-0" />
-                                <span>{bi('Tutanak ✓', 'Signed ✓')}</span>
-                              </>
-                            ) : encounter.sellerRefusedId ? (
-                              <>
-                                <ShieldAlert className="w-3 h-3 text-rose-300 shrink-0" />
-                                <span>{bi('Kimliksiz!', 'No ID!')}</span>
-                              </>
-                            ) : (
-                              <>
-                                <FileCheck2 className="w-3 h-3 text-sky-300 shrink-0" />
-                                <span>{bi('Tutanak', 'Contract')}</span>
-                              </>
-                            )}
-                          </button>
-                        )}
+                        {/* Row 2: Secondary Seller Security Checks (aCloud + Tutanak) */}
+                        {encounter.type === 'SELLER' &&
+                          (onCheckAccountLock || onRequestSellerContract) && (
+                            <div className="grid grid-cols-2 gap-1">
+                              {onCheckAccountLock && (
+                                <button
+                                  type="button"
+                                  disabled={Boolean(encounter.accountLockChecked)}
+                                  onClick={onCheckAccountLock}
+                                  title={bi(
+                                    'Satıcıdan aCloud / Google Hesabından çıkış yapıp cihazı sıfırlamasını iste (Kilitsiz alım garantisi)',
+                                    'Ask seller to sign out of aCloud / Google FRP & reset before buying'
+                                  )}
+                                  className={`h-[24px] rounded-md border px-1.5 inline-flex items-center justify-center gap-1 text-[9.5px] font-extrabold transition-colors whitespace-nowrap touch-manipulation ${
+                                    encounter.accountLockExposed
+                                      ? 'border-rose-400/60 bg-rose-500/20 text-rose-200 cursor-default'
+                                      : encounter.accountLockChecked
+                                      ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200 cursor-default'
+                                      : 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 cursor-pointer'
+                                  }`}
+                                >
+                                  {encounter.accountLockExposed ? (
+                                    <>
+                                      <ShieldAlert className="w-3 h-3 text-rose-300 shrink-0" />
+                                      <span>{bi('Kilitli!', 'Locked!')}</span>
+                                    </>
+                                  ) : encounter.accountLockChecked ? (
+                                    <>
+                                      <ShieldCheck className="w-3 h-3 text-emerald-300 shrink-0" />
+                                      <span>aCloud ✓</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ShieldCheck className="w-3 h-3 text-cyan-300 shrink-0" />
+                                      <span>aCloud</span>
+                                    </>
+                                  )}
+                                </button>
+                              )}
+
+                              {onRequestSellerContract && (
+                                <button
+                                  type="button"
+                                  disabled={Boolean(encounter.idContractChecked)}
+                                  onClick={onRequestSellerContract}
+                                  title={bi(
+                                    'Satıcıdan TC Kimlik iste & 2. El Alım-Satım Sözleşmesi imzalat (Çalıntı şüphesini yakalar, yasal koruma sağlar)',
+                                    'Request Seller ID & sign 2nd-hand Purchase Contract (exposes stolen phones & provides legal protection)'
+                                  )}
+                                  className={`h-[24px] rounded-md border px-1.5 inline-flex items-center justify-center gap-1 text-[9.5px] font-extrabold transition-colors whitespace-nowrap touch-manipulation ${
+                                    encounter.contractSigned
+                                      ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200 cursor-default'
+                                      : encounter.sellerRefusedId
+                                      ? 'border-rose-400/60 bg-rose-500/20 text-rose-200 cursor-default'
+                                      : 'border-violet-400/40 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25 cursor-pointer'
+                                  }`}
+                                >
+                                  {encounter.contractSigned ? (
+                                    <>
+                                      <FileCheck2 className="w-3 h-3 text-emerald-300 shrink-0" />
+                                      <span>{bi('Tutanak ✓', 'Signed ✓')}</span>
+                                    </>
+                                  ) : encounter.sellerRefusedId ? (
+                                    <>
+                                      <ShieldAlert className="w-3 h-3 text-rose-300 shrink-0" />
+                                      <span>{bi('Kimliksiz!', 'No ID!')}</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <FileCheck2 className="w-3 h-3 text-violet-300 shrink-0" />
+                                      <span>{bi('Tutanak', 'ID')}</span>
+                                    </>
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          )}
                       </div>
                     );
                   })()}
@@ -2371,10 +2384,10 @@ export const CounterView: React.FC<CounterViewProps> = ({
               )}
             </section>
 
-            {/* COLUMN 3: STRUCTURED NEGOTIATION / RESOLUTION DECK (4 cols) */}
+            {/* COLUMN 3: NEGOTIATION DECK (4 cols) */}
             <section
               data-tour="tour-negotiate"
-              className="col-span-4 flex flex-col min-h-0 h-full rounded-xl border border-white/10 bg-[#151D28] p-1.5 [@media(min-height:560px)]:p-2 gap-1 [@media(min-height:560px)]:gap-1.5 overflow-hidden"
+              className="col-span-4 flex flex-col min-h-0 h-full rounded-xl border border-white/10 bg-[#121822]/92 backdrop-blur-sm p-1.5 [@media(min-height:560px)]:p-2 gap-1 [@media(min-height:560px)]:gap-1.5 overflow-hidden"
             >
               {encounter.outcome !== 'ACTIVE' ? (
                 /* DEAL / WALKED OUT / DISMISSED OUTCOME CARD */
@@ -2480,163 +2493,317 @@ export const CounterView: React.FC<CounterViewProps> = ({
               ) : isNegotiable ? (
                 /* ACTIVE NEGOTIATION DECK — PINNED HEADER & FOOTER, SCROLLABLE CARD BODY */
                 <>
-                  {/* Block 1 (Pinned Top): Customer Ask + Resistance Meter */}
-                  <div className="shrink-0 rounded-xl border border-white/10 bg-[#0E141D] px-2 py-1 space-y-0.5 tabular-nums">
-                    <div className="flex items-center justify-between gap-2 min-w-0">
-                      <span className="text-responsive-sm font-semibold text-slate-300 truncate">
-                        {encounter.type === 'SELLER'
-                          ? bi('Satıcı İstediği', 'Seller Asks')
-                          : encounter.type === 'TRADE_IN'
-                          ? bi('Müşteri Üstüne Veriyor', 'Customer Pays Cash')
-                          : bi('Alıcı Teklifi', 'Buyer Offers')}
-                      </span>
-                      <span
-                        className={`font-mono text-responsive font-extrabold whitespace-nowrap shrink-0 ${
-                          encounter.type === 'TRADE_IN'
-                            ? 'text-emerald-300'
-                            : 'text-amber-300'
-                        }`}
-                      >
-                        {encounter.type === 'TRADE_IN' ? '+' : ''}
-                        {formatTRY(encounter.customerPrice)}
-                      </span>
-                    </div>
+                  {/* Block 1: Customer Ask + Resistance Box */}
+                  <div className="shrink-0 rounded-xl border border-white/8 bg-[#0E141D] px-2.5 py-1.5 space-y-1 tabular-nums">
+                    {dealGuide?.mode === 'TRADE_IN' ? (
+                      <div className="space-y-0.5">
+                        <div className="flex items-baseline justify-between gap-1.5 min-w-0">
+                          <span className="text-responsive-sm font-bold text-slate-300 truncate">
+                            {bi('Müşteri Toplam Teklifi', 'Customer Total Offer')}
+                          </span>
+                          <span
+                            className={`font-mono text-responsive-title font-extrabold whitespace-nowrap shrink-0 ${
+                              dealGuide.customerOfferProfit < 0
+                                ? 'text-rose-400'
+                                : 'text-emerald-300'
+                            }`}
+                          >
+                            ~{formatTRY(dealGuide.customerTotalReceived)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1.5 text-[9px] text-slate-400">
+                          <span className="truncate">
+                            {bi('Eski Cihaz', 'Old Phone')}{' '}
+                            <strong className="font-mono text-sky-300">
+                              ~{formatTRY(dealGuide.estTradeBookVal)}
+                            </strong>{' '}
+                            +{' '}
+                            <strong className="font-mono text-emerald-300">
+                              {formatTRY(encounter.customerPrice)}
+                            </strong>{' '}
+                            {bi('nakit', 'cash')}
+                          </span>
+                          <span
+                            className={`font-mono font-extrabold whitespace-nowrap shrink-0 ${
+                              dealGuide.customerOfferProfit < 0
+                                ? 'text-rose-300'
+                                : 'text-emerald-300'
+                            }`}
+                          >
+                            {dealGuide.customerOfferProfit < 0
+                              ? `${bi('Zarar', 'Loss')} ${formatTRY(dealGuide.customerOfferProfit)}`
+                              : `${bi('Kâr', 'Net')} +${formatTRY(dealGuide.customerOfferProfit)}`}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-baseline justify-between gap-2 min-w-0">
+                        <span className="text-responsive-sm font-bold text-slate-300 truncate">
+                          {encounter.type === 'SELLER'
+                            ? bi('Satıcı İstediği', 'Seller Asks')
+                            : bi('Alıcı Teklifi', 'Buyer Offers')}
+                        </span>
+                        <span className="font-mono text-responsive-title font-extrabold whitespace-nowrap shrink-0 text-amber-300">
+                          {formatTRY(encounter.customerPrice)}
+                        </span>
+                      </div>
+                    )}
 
                     {resistance && (
                       <div className="space-y-0.5">
-                        <div className="flex items-center justify-between gap-2 text-responsive-sm leading-tight">
-                          <span className="text-slate-300 truncate">
+                        <div className="flex items-center justify-between gap-2 text-[9px]">
+                          <span className="text-slate-400 truncate">
                             {resistance.resistanceLabel}
                           </span>
-                          <span className="font-mono font-bold text-amber-300 shrink-0">
+                          <span className="font-mono font-extrabold text-amber-200 shrink-0">
                             %{resistance.resistancePct}
                           </span>
                         </div>
                         <div className="h-1 rounded-full bg-white/10 overflow-hidden">
                           <div
                             className={`h-full transition-all ${
-                              resistance.resistanceTone === 'positive'
+                              resistance.resistancePct <= 35
                                 ? 'bg-emerald-400'
-                                : resistance.resistanceTone === 'neutral'
+                                : resistance.resistancePct <= 70
                                 ? 'bg-amber-400'
-                                : resistance.resistanceTone === 'warning'
-                                ? 'bg-orange-400'
-                                : 'bg-rose-500'
+                                : 'bg-rose-400'
                             }`}
-                            style={{ width: `${resistance.resistancePct}%` }}
+                            style={{ width: `${Math.max(6, Math.min(100, resistance.resistancePct))}%` }}
                           />
                         </div>
                       </div>
                     )}
                   </div>
 
-                  {/* Zero-Scroll Negotiation Controls Area */}
-                  <div className="flex-1 min-h-0 overflow-hidden flex flex-col justify-between gap-1 [@media(min-height:560px)]:gap-1.5">
-                    {/* Block 2: Esnaf Tactics Row */}
+                  {/* Negotiation Controls Body */}
+                  <div className="flex-1 min-h-0 overflow-hidden flex flex-col justify-between gap-1.5">
+                    {/* Block 2: Colorful Esnaf Tactics Row */}
+                    {(() => {
+                      const usedTactics =
+                        (encounter.teaServed ? 1 : 0) +
+                        (encounter.legacyDialogueUsed ? 1 : 0) +
+                        (encounter.bluffUsed || encounter.honestPitchUsed ? 1 : 0);
+                      const highSpamRisk = usedTactics >= 2;
+                      const isFourTactics =
+                        encounter.type === 'BUYER' || encounter.type === 'TRADE_IN';
+                      const tacticHeightClass = isFourTactics
+                        ? 'h-[24px] [@media(min-height:560px)]:h-[28px]'
+                        : 'h-[28px] [@media(min-height:560px)]:h-[30px]';
+                      return (
+                        <div
+                          className={`shrink-0 grid gap-1 ${
+                            isFourTactics ? 'grid-cols-2' : 'grid-cols-3'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            disabled={encounter.teaServed || cash < teaCost}
+                            onClick={() => {
+                              triggerEsnafProverb('friendly', TEA_PROVERBS);
+                              onServeTea();
+                            }}
+                            title={
+                              highSpamRisk && !encounter.teaServed
+                                ? bi(
+                                    'Dikkat: 3. ikna hamlesinde müşteri baskı hissedip çayı geri çevirebilir!',
+                                    'Caution: Customer may refuse tea after 2 prior persuasion tactics!'
+                                  )
+                                : bi(
+                                    'Sabrı ve keyfi toparlar, fiyatı hafifçe yumuşatır',
+                                    'Calms customer patience & mood with a mild price soften'
+                                  )
+                            }
+                            className={`${tacticHeightClass} inline-flex items-center justify-center gap-1 rounded-lg border px-1.5 text-responsive-sm font-extrabold disabled:opacity-35 cursor-pointer whitespace-nowrap truncate touch-manipulation ${
+                              highSpamRisk && !encounter.teaServed
+                                ? 'border-rose-400/55 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                                : 'border-amber-400/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                            }`}
+                          >
+                            <Coffee className="w-3 h-3 text-amber-300 shrink-0" />
+                            <span className="truncate">
+                              {encounter.teaServed
+                                ? bi('Çay ✓', 'Tea ✓')
+                                : teaCost === 0
+                                ? bi('Çay', 'Tea')
+                                : `${bi('Çay', 'Tea')} ${teaCost}₺`}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={
+                              encounter.bluffUsed || encounter.honestPitchUsed
+                            }
+                            onClick={() => {
+                              triggerEsnafProverb(
+                                encounter.type === 'SELLER' ? 'firm' : 'friendly'
+                              );
+                              onBluffOrPitch();
+                            }}
+                            title={
+                              highSpamRisk && !(encounter.bluffUsed || encounter.honestPitchUsed)
+                                ? bi(
+                                    'Yüksek Risk: 3. ikna hamlesi geri tepip müşteriyi kızdırabilir!',
+                                    'High Risk: 3rd persuasion tactic may backfire badly!'
+                                  )
+                                : encounter.type === 'SELLER'
+                                ? bi(
+                                    'Riskli piyasa blöfü: tutarsa fiyat kırar, yakalanırsa satıcı fiyatı yükseltir!',
+                                    'Risky market bluff: lowers ask if believed, backfires if caught!'
+                                  )
+                                : bi(
+                                    'Cihazı övüp garanti vurgula: şüpheci alıcılarda geri tepebilir!',
+                                    'Pitch device quality: skeptical buyers may push back!'
+                                  )
+                            }
+                            className={`${tacticHeightClass} inline-flex items-center justify-center gap-1 rounded-lg border px-1.5 text-responsive-sm font-extrabold disabled:opacity-35 cursor-pointer whitespace-nowrap truncate touch-manipulation ${
+                              highSpamRisk && !(encounter.bluffUsed || encounter.honestPitchUsed)
+                                ? 'border-rose-400/55 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                                : 'border-sky-400/40 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25'
+                            }`}
+                          >
+                            <Scale className="w-3 h-3 text-sky-300 shrink-0" />
+                            <span className="truncate">
+                              {encounter.type === 'SELLER'
+                                ? bi('Blöf', 'Bluff')
+                                : bi('Övgü', 'Pitch')}
+                            </span>
+                          </button>
+
+                          {isFourTactics && (
+                            <button
+                              type="button"
+                              disabled={Boolean(encounter.posAccepted)}
+                              onClick={() => {
+                                soundFX.playClick();
+                                setShowInstallmentModal(true);
+                              }}
+                              title={bi(
+                                hasSmartPos
+                                  ? 'Gün sayısına göre vade farkıyla taksitlendir (3/6/9/12 Gün · %0 POS komisyonu!)'
+                                  : 'Gün sayısına göre vade farkıyla taksitlendir (3/6/9/12 Gün · +%8 ile +%34 vade farkı)',
+                                hasSmartPos
+                                  ? 'Offer term-based installment plan (3/6/9/12 Days · 0% POS fee!)'
+                                  : 'Offer term-based installment plan (3/6/9/12 Days · +8% to +34% term surcharge)'
+                              )}
+                              className={`${tacticHeightClass} inline-flex items-center justify-center gap-1 rounded-lg border px-1.5 text-responsive-sm font-extrabold transition-colors disabled:opacity-55 cursor-pointer whitespace-nowrap truncate touch-manipulation ${
+                                encounter.posAccepted
+                                  ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                                  : 'border-emerald-400/35 bg-emerald-500/14 text-emerald-200 hover:bg-emerald-500/24'
+                              }`}
+                            >
+                              <CreditCard className="w-3 h-3 text-emerald-300 shrink-0" />
+                              <span className="truncate">
+                                {encounter.posAccepted
+                                  ? `${encounter.installmentPlanDays ?? 3}g ✓`
+                                  : bi('Taksit', 'Plan')}
+                              </span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={encounter.legacyDialogueUsed}
+                            onClick={() => {
+                              triggerEsnafProverb(selectedTone);
+                              onUseLegacyDialogue();
+                            }}
+                            className={`${tacticHeightClass} inline-flex items-center justify-center gap-1 rounded-lg border px-1.5 text-responsive-sm font-extrabold disabled:opacity-35 cursor-pointer whitespace-nowrap truncate touch-manipulation ${
+                              highSpamRisk && !encounter.legacyDialogueUsed
+                                ? 'border-rose-400/55 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                                : 'border-purple-400/40 bg-purple-500/15 text-purple-200 hover:bg-purple-500/25'
+                            }`}
+                            title={
+                              highSpamRisk && !encounter.legacyDialogueUsed
+                                ? bi(
+                                    'Yüksek Risk: Müşteri art arda taktikten şüphelenip fiyatı geri çekebilir!',
+                                    'High Risk: Customer may suspect tactic spam and pull back!'
+                                  )
+                                : `${legacyInfo.title} — ${bi(
+                                    'Müşteri profiline göre ikna başarısı değişir',
+                                    'Success depends on customer archetype'
+                                  )}`
+                            }
+                          >
+                            <Award className="w-3 h-3 text-purple-300 shrink-0" />
+                            <span className="truncate">{bi('Söz', 'Perk')}</span>
+                          </button>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Block 3: Boxed Offer Slider + Quick Adjust */}
                     <div
-                      className={`shrink-0 grid gap-1 ${
-                        encounter.type === 'BUYER' || encounter.type === 'TRADE_IN'
-                          ? 'grid-cols-4'
-                          : 'grid-cols-3'
+                      className={`shrink-0 rounded-xl border p-2 space-y-1.5 tabular-nums ${
+                        dealGuide?.mode === 'TRADE_IN' && dealGuide.estProfit < 0
+                          ? 'border-rose-500/55 bg-[#1B1117]'
+                          : 'border-white/8 bg-[#0E141D]'
                       }`}
                     >
-                      <button
-                        type="button"
-                        disabled={encounter.teaServed || cash < teaCost}
-                        onClick={() => {
-                          triggerEsnafProverb('friendly', TEA_PROVERBS);
-                          onServeTea();
-                        }}
-                        className="h-[26px] [@media(min-height:560px)]:h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/14 px-1 text-responsive-sm font-extrabold text-amber-200 hover:bg-amber-500/24 disabled:opacity-35 cursor-pointer whitespace-nowrap truncate touch-manipulation"
-                      >
-                        <Coffee className="w-3 h-3 shrink-0" />
-                        <span className="truncate">
-                          {encounter.teaServed
-                            ? bi('Çay ✓', 'Tea ✓')
-                            : teaCost === 0
-                            ? bi('Çay 0₺', 'Tea 0₺')
-                            : bi(`Çay ${teaCost}₺`, `Tea ${teaCost}₺`)}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={
-                          encounter.bluffUsed || encounter.honestPitchUsed
-                        }
-                        onClick={() => {
-                          triggerEsnafProverb(
-                            encounter.type === 'SELLER' ? 'firm' : 'friendly'
-                          );
-                          onBluffOrPitch();
-                        }}
-                        className="h-[26px] [@media(min-height:560px)]:h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-sky-400/35 bg-sky-500/14 px-1 text-responsive-sm font-extrabold text-sky-200 hover:bg-sky-500/24 disabled:opacity-35 cursor-pointer whitespace-nowrap truncate touch-manipulation"
-                      >
-                        <Scale className="w-3 h-3 shrink-0" />
-                        <span className="truncate">
-                          {encounter.type === 'SELLER'
-                            ? bi('Blöf Yap', 'Bluff')
-                            : bi('Övgü Yap', 'Pitch')}
-                        </span>
-                      </button>
-
-                      {(encounter.type === 'BUYER' || encounter.type === 'TRADE_IN') && (
-                        <button
-                          type="button"
-                          disabled={Boolean(encounter.posAccepted)}
-                          onClick={() => {
-                            soundFX.playClick();
-                            setShowInstallmentModal(true);
-                          }}
-                          title={bi(
-                            hasSmartPos
-                              ? 'Gün sayısına göre vade farkıyla taksitlendir (3/6/9/12 Gün · %0 POS komisyonu!)'
-                              : 'Gün sayısına göre vade farkıyla taksitlendir (3/6/9/12 Gün · +%8 ile +%34 vade farkı)',
-                            hasSmartPos
-                              ? 'Offer term-based installment plan (3/6/9/12 Days · 0% POS fee!)'
-                              : 'Offer term-based installment plan (3/6/9/12 Days · +8% to +34% term surcharge)'
+                      {dealGuide?.mode === 'TRADE_IN' ? (
+                        <div className="space-y-0.5">
+                          <div className="flex items-baseline justify-between gap-1.5">
+                            <span className="text-responsive-sm font-bold text-amber-200 truncate">
+                              {bi('Telefonuna İstediğin Toplam', 'Total Asked for Your Phone')}
+                            </span>
+                            <span
+                              className={`font-mono text-responsive-title font-extrabold whitespace-nowrap shrink-0 ${
+                                dealGuide.estProfit < 0 ? 'text-rose-300' : 'text-white'
+                              }`}
+                            >
+                              ~{formatTRY(dealGuide.totalReceived)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-1.5 text-[9.5px]">
+                            <span className="text-slate-400 truncate">
+                              {bi('Gelen', 'In')} ~{formatTRY(dealGuide.estTradeBookVal)} +{' '}
+                              <strong className="text-emerald-300">
+                                {bi('İstediğin Fark', 'Cash Diff')}: +{formatTRY(offerPrice)}
+                              </strong>
+                            </span>
+                            <span className="font-mono text-[8.5px] text-amber-300/90 whitespace-nowrap shrink-0">
+                              {bi('Etiket', 'Tag')} {formatTRY(dealGuide.givenSticker)}
+                            </span>
+                          </div>
+                          {dealGuide.estProfit < 0 && (
+                            <div className="flex items-center justify-between gap-1.5 rounded-md bg-rose-500/18 border border-rose-400/40 px-1.5 py-0.5 text-[8.5px] text-rose-200">
+                              <span className="truncate font-bold">
+                                ⚠️ {bi(
+                                  `Zarar! Kâr için en az +${formatTRY(dealGuide.breakEvenCashDiff)} fark iste`,
+                                  `Loss! Ask at least +${formatTRY(dealGuide.breakEvenCashDiff)} cash diff`
+                                )}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  soundFX.playClick();
+                                  const target = Math.max(
+                                    sliderBounds.min,
+                                    Math.min(
+                                      sliderBounds.max,
+                                      roundPrice(dealGuide.breakEvenCashDiff + 500)
+                                    )
+                                  );
+                                  setOfferPrice(target);
+                                }}
+                                className="rounded bg-rose-500 px-1.5 py-0.2 font-extrabold text-white hover:bg-rose-400 cursor-pointer shrink-0 whitespace-nowrap"
+                              >
+                                {bi('Kâra Çek', 'Fix')}
+                              </button>
+                            </div>
                           )}
-                          className="h-[26px] [@media(min-height:560px)]:h-[32px] inline-flex items-center justify-center gap-0.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-1 text-responsive-sm font-extrabold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-55 cursor-pointer whitespace-nowrap truncate touch-manipulation"
-                        >
-                          <CreditCard className="w-3 h-3 shrink-0" />
-                          <span className="truncate">
-                            {encounter.posAccepted
-                              ? `${encounter.installmentPlanDays ?? 3}g +%${Math.round((encounter.installmentVadeRate ?? 0.08) * 100)} ✓`
-                              : hasSmartPos
-                              ? bi('Taksit 0%', 'Plan 0%')
-                              : bi('Taksit / Vade', 'Installment')}
+                        </div>
+                      ) : (
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-responsive-sm font-bold text-slate-300 truncate">
+                            {bi('Senin Teklifin', 'Your Offer')}
                           </span>
-                        </button>
+                          <span className="font-mono text-responsive-title font-extrabold text-white whitespace-nowrap shrink-0">
+                            {formatTRY(offerPrice)}
+                          </span>
+                        </div>
                       )}
 
-                      <button
-                        type="button"
-                        disabled={encounter.legacyDialogueUsed}
-                        onClick={() => {
-                          triggerEsnafProverb(selectedTone);
-                          onUseLegacyDialogue();
-                        }}
-                        className="h-[26px] [@media(min-height:560px)]:h-[32px] inline-flex items-center justify-center gap-1 rounded-lg border border-purple-400/35 bg-purple-500/14 px-1 text-responsive-sm font-extrabold text-purple-200 hover:bg-purple-500/24 disabled:opacity-35 cursor-pointer whitespace-nowrap truncate touch-manipulation"
-                        title={legacyInfo.title}
-                      >
-                        <Award className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{bi('Esnaf Sözü', 'Perk Line')}</span>
-                      </button>
-                    </div>
-
-                    {/* Block 3: Slider + Ergonomic Quick Adjust Buttons */}
-                    <div className="shrink-0 rounded-xl border border-white/8 bg-[#0E141D] px-2 py-1 [@media(min-height:560px)]:py-1.5 tabular-nums">
-                      <div className="flex items-center justify-between gap-2 mb-0.5">
-                        <span className="text-responsive-sm font-semibold text-slate-400 truncate">
-                          {encounter.type === 'TRADE_IN'
-                            ? bi('İstediğin Nakit Fark (+Kasa)', 'Cash Diff You Ask (+Till)')
-                            : bi('Senin Teklifin', 'Your Offer')}
-                        </span>
-                        <span className="font-mono text-responsive font-extrabold text-slate-50 whitespace-nowrap shrink-0">
-                          {encounter.type === 'TRADE_IN' ? '+' : ''}
-                          {formatTRY(offerPrice)}
-                        </span>
-                      </div>
                       {encounter.posAccepted &&
                         (encounter.type === 'BUYER' || encounter.type === 'TRADE_IN') &&
                         (() => {
@@ -2648,41 +2815,37 @@ export const CounterView: React.FC<CounterViewProps> = ({
                             encounter.installmentDownRatio
                           );
                           return (
-                            <div className="mb-1 flex items-center justify-between gap-1 rounded-md border border-emerald-400/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9.5px] leading-tight text-emerald-200">
-                              <span className="font-extrabold truncate">
-                                💳 {planDays}g (+%{vadePct} {bi('Vade', 'Term')})
+                            <div className="flex items-center justify-between gap-2 text-[9px] text-emerald-300">
+                              <span className="font-bold truncate">
+                                {planDays}g (+%{vadePct} {bi('Vade', 'Term')})
                               </span>
-                              <span className="font-mono font-bold text-emerald-300 whitespace-nowrap shrink-0">
-                                {bi('Peşin', 'Down')} {formatTRY(split.downCash)} + {split.payoutDays}g × {formatTRY(split.dailyAmount)}
+                              <span className="font-mono whitespace-nowrap shrink-0">
+                                {formatTRY(split.downCash)} + {split.payoutDays}g × {formatTRY(split.dailyAmount)}
                               </span>
                             </div>
                           );
                         })()}
-                      <div className="mb-1 pb-1 [@media(min-height:560px)]:mb-1.5 [@media(min-height:560px)]:pb-1.5 border-b border-white/8">
-                        <input
-                          type="range"
-                          min={sliderBounds.min}
-                          max={sliderBounds.max}
-                          step={sliderBounds.step}
-                          value={Math.min(
-                            sliderBounds.max,
-                            Math.max(sliderBounds.min, offerPrice)
-                          )}
-                          onChange={(e) => setOfferPrice(Number(e.target.value))}
-                          className="pasaj-slider w-full touch-pan-x"
-                        />
-                      </div>
+
+                      <input
+                        type="range"
+                        min={sliderBounds.min}
+                        max={sliderBounds.max}
+                        step={sliderBounds.step}
+                        value={Math.min(
+                          sliderBounds.max,
+                          Math.max(sliderBounds.min, offerPrice)
+                        )}
+                        onChange={(e) => setOfferPrice(Number(e.target.value))}
+                        className="pasaj-slider w-full touch-pan-x"
+                      />
+
                       <div className="grid grid-cols-4 gap-1 font-mono text-responsive-sm">
                         {[-1000, -250, 250, 1000].map((d) => (
                           <button
                             key={d}
                             type="button"
                             onClick={() => adjustOffer(d)}
-                            className={`h-[26px] [@media(min-height:560px)]:h-[32px] rounded-lg border font-extrabold transition-all active:scale-95 cursor-pointer touch-manipulation ${
-                              d < 0
-                                ? 'bg-[#17202D] border-white/12 text-slate-100 hover:bg-[#223044] active:bg-rose-500/20'
-                                : 'bg-[#17202D] border-white/12 text-slate-100 hover:bg-[#223044] active:bg-emerald-500/20'
-                            }`}
+                            className="h-[28px] rounded-md border border-white/10 bg-[#182230] font-extrabold text-slate-100 hover:border-amber-400/45 hover:bg-[#202D3F] active:scale-95 transition-all cursor-pointer touch-manipulation"
                           >
                             {d > 0 ? `+${d}` : d}
                           </button>
@@ -2690,26 +2853,38 @@ export const CounterView: React.FC<CounterViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Block 4: Live Market-vs-Offer Profitability Cue & Breakdown */}
-                    <div className="shrink-0 rounded-xl border border-white/8 bg-[#0E141D] px-2 py-1 text-responsive-sm leading-tight space-y-1 tabular-nums">
-                      {dealGuide && (
-                        <div className="space-y-0.5 pb-0.5 border-b border-white/8">
-                          <div className="flex items-center justify-between gap-1.5 min-w-0">
+                    {/* Block 4: Live Deal Margin & Market Breakdown Box */}
+                    {dealGuide && (
+                      <div className="shrink-0 rounded-xl border border-white/8 bg-[#0E141D] px-2.5 py-1.5 space-y-1 tabular-nums text-[9.5px]">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
                             <span
-                              className={`font-extrabold truncate ${
-                                dealGuide.tone === 'great'
-                                  ? 'text-emerald-400'
-                                  : dealGuide.tone === 'fair'
-                                  ? 'text-sky-300'
+                              className={`rounded px-1.5 py-0.2 font-extrabold text-[8.5px] shrink-0 ${
+                                dealGuide.tone === 'loss'
+                                  ? 'bg-rose-500/20 text-rose-300'
                                   : dealGuide.tone === 'low'
-                                  ? 'text-amber-300'
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : dealGuide.tone === 'fair'
+                                  ? 'bg-sky-500/20 text-sky-200'
+                                  : 'bg-emerald-500/20 text-emerald-300'
+                              }`}
+                            >
+                              {dealGuide.label}
+                            </span>
+                            <span className="font-mono font-bold text-slate-300">
+                              {dealGuide.marginPct >= 0 ? '+' : ''}%{dealGuide.marginPct}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className={`font-mono font-extrabold ${
+                                dealGuide.estProfit >= 0
+                                  ? 'text-emerald-400'
                                   : 'text-rose-400'
                               }`}
                             >
-                              {dealGuide.label}{' '}
-                              <span className="font-mono font-bold">
-                                ({dealGuide.marginPct >= 0 ? '+' : ''}%{dealGuide.marginPct})
-                              </span>
+                              {dealGuide.estProfit >= 0 ? '+' : ''}
+                              {formatTRY(dealGuide.estProfit)}
                             </span>
                             <button
                               type="button"
@@ -2717,184 +2892,84 @@ export const CounterView: React.FC<CounterViewProps> = ({
                                 soundFX.playClick();
                                 setShowPricingGuideModal(true);
                               }}
-                              className="inline-flex items-center gap-0.5 text-[9.5px] font-bold text-slate-300 hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap shrink-0 touch-manipulation"
+                              className="text-slate-400 hover:text-amber-300 cursor-pointer"
                               title={bi('Fiyat ve kârlılık mantığını gör', 'View pricing & margin guide')}
+                              aria-label={bi('Fiyat mantığı', 'Pricing guide')}
                             >
-                              <HelpCircle className="w-3 h-3 shrink-0 text-amber-400" />
-                              <span>{bi('Mantık', 'Guide')}</span>
+                              <HelpCircle className="w-3 h-3" />
                             </button>
                           </div>
-                          <div className="h-1 rounded-full bg-white/10 overflow-hidden">
-                            <div
-                              className={`h-full transition-all duration-150 ${
-                                dealGuide.tone === 'great'
-                                  ? 'bg-emerald-400'
-                                  : dealGuide.tone === 'fair'
-                                  ? 'bg-sky-400'
-                                  : dealGuide.tone === 'low'
-                                  ? 'bg-amber-400'
-                                  : 'bg-rose-500'
-                              }`}
-                              style={{ width: `${dealGuide.fillPct}%` }}
-                            />
-                          </div>
                         </div>
-                      )}
 
-                      {dealGuide?.mode === 'SELLER' ? (
-                        <div className="space-y-0.5">
-                          <div className="flex items-center justify-between gap-1.5 min-w-0">
-                            <span className="text-slate-400 truncate">
-                              {bi('Piyasa (Haliyle / Tamirli)', 'Market (As-Is / Fixed)')}
-                            </span>
-                            <span className="font-mono text-slate-200 whitespace-nowrap shrink-0">
-                              {formatTRY(dealGuide.marketVal)} /{' '}
-                              <strong className="text-amber-300">
-                                {formatTRY(dealGuide.postRepairVal)}
-                              </strong>
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-1.5 min-w-0">
-                            <span className="text-slate-400 truncate">
-                              {bi('Teklif vs Piyasa', 'Offer vs Market')}
-                            </span>
-                            <span
-                              className={`font-mono font-bold whitespace-nowrap shrink-0 ${
-                                dealGuide.marketGap >= 0
-                                  ? 'text-emerald-400'
-                                  : 'text-rose-400'
-                              }`}
-                            >
-                              {dealGuide.marketGap >= 0
-                                ? bi(
-                                    `-${Math.abs(dealGuide.marketDiffPct)}% (${formatTRY(dealGuide.marketGap)} altı)`,
-                                    `-${Math.abs(dealGuide.marketDiffPct)}% (${formatTRY(dealGuide.marketGap)} below)`
-                                  )
-                                : bi(
-                                    `+${Math.abs(dealGuide.marketDiffPct)}% (${formatTRY(Math.abs(dealGuide.marketGap))} üstü)`,
-                                    `+${Math.abs(dealGuide.marketDiffPct)}% (${formatTRY(Math.abs(dealGuide.marketGap))} above)`
-                                  )}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-1.5 min-w-0 border-t border-white/6 pt-0.5">
-                            <span className="text-slate-300 font-semibold truncate">
-                              {bi('Tahmini Net Kâr', 'Est. Net Profit')}
-                            </span>
-                            <span
-                              className={`font-mono font-extrabold whitespace-nowrap shrink-0 ${
-                                dealGuide.estProfit >= 0
-                                  ? 'text-emerald-400'
-                                  : 'text-rose-400'
-                              }`}
-                            >
-                              {dealGuide.estProfit >= 0 ? '+' : ''}
-                              {formatTRY(dealGuide.estProfit)}
-                              {dealGuide.estProfit < 0
-                                ? bi(' · ZARAR', ' · LOSS')
-                                : ''}
-                            </span>
-                          </div>
-                          {upgrades.includes('ai_appraisal_scanner') && (
-                            <div className="flex items-center justify-between gap-1 text-[9.5px] text-cyan-300 border-t border-cyan-400/15 pt-0.5">
-                              <span className="font-bold truncate">
-                                🎯 {bi('AI Tarayıcı Hedefi', 'AI Scanner Target')}
-                              </span>
-                              <span className="font-mono font-extrabold whitespace-nowrap shrink-0">
-                                ~{formatTRY(roundPrice(encounter.secretLimit * 1.03))}
+                        <div className="h-1 rounded-full bg-white/10 overflow-hidden">
+                          <div
+                            className={`h-full transition-all ${
+                              dealGuide.tone === 'loss'
+                                ? 'bg-rose-500'
+                                : dealGuide.tone === 'low'
+                                ? 'bg-amber-400'
+                                : dealGuide.tone === 'fair'
+                                ? 'bg-sky-400'
+                                : 'bg-emerald-400'
+                            }`}
+                            style={{ width: `${dealGuide.fillPct}%` }}
+                          />
+                        </div>
+
+                        {dealGuide.mode === 'SELLER' && (
+                          <div className="space-y-0.5 text-[9px] text-slate-400">
+                            <div className="flex items-center justify-between gap-2">
+                              <span>{bi('Haliyle / Tamirli Piyasa', 'As-Is / Fixed Market')}</span>
+                              <span className="font-mono text-slate-200">
+                                {formatTRY(dealGuide.marketVal)} / {formatTRY(dealGuide.postRepairVal)}
                               </span>
                             </div>
-                          )}
-                        </div>
-                      ) : dealGuide?.mode === 'TRADE_IN' ? (
-                        <div className="space-y-0.5">
-                          <div className="flex items-center justify-between gap-1.5 min-w-0">
-                            <span className="text-slate-400 truncate">
-                              {bi('Giden (Etiket / Maliyet)', 'Out (Tag / Cost)')}
+                            {dealGuide.repairCost > 0 && (
+                              <div className="flex items-center justify-between gap-2">
+                                <span>{bi('Tahmini Tamir Masrafı', 'Est. Repair Cost')}</span>
+                                <span className="font-mono text-amber-300">
+                                  -{formatTRY(dealGuide.repairCost)}
+                                </span>
+                              </div>
+                            )}
+                            {upgrades.includes('ai_appraisal_scanner') && (
+                              <div className="flex items-center justify-between gap-2 text-sky-300">
+                                <span>{bi('AI Tarayıcı Hedefi', 'AI Scanner Target')}</span>
+                                <span className="font-mono font-bold">
+                                  ~{formatTRY(roundPrice(encounter.secretLimit * 1.03))}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {dealGuide.mode === 'BUYER' && (
+                          <div className="flex items-center justify-between gap-2 text-[9px] text-slate-400">
+                            <span>{bi('Piyasa / Maliyet', 'Market / Cost')}</span>
+                            <span className="font-mono text-slate-200">
+                              {formatTRY(dealGuide.marketVal)} / {formatTRY(dealGuide.costBasis)}
                             </span>
-                            <span className="font-mono text-slate-200 whitespace-nowrap shrink-0">
-                              {formatTRY(dealGuide.givenSticker)} /{' '}
-                              <span className="text-slate-400">
-                                {formatTRY(dealGuide.givenCost)}
+                          </div>
+                        )}
+
+                        {dealGuide.mode === 'TRADE_IN' && (
+                          <div className="space-y-0.5 text-[9px] text-slate-400">
+                            <div className="flex items-center justify-between gap-2">
+                              <span>{bi('Senin Cihazın (Maliyet / Etiket)', 'Your Phone (Cost / Tag)')}</span>
+                              <span className="font-mono text-slate-200">
+                                {formatTRY(dealGuide.givenCost)} / {formatTRY(dealGuide.givenSticker)}
                               </span>
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-1.5 min-w-0">
-                            <span className="text-slate-400 truncate">
-                              {bi('Gelen (Nakit + Cihaz)', 'In (Cash + Phone)')}
-                            </span>
-                            <span className="font-mono text-sky-300 whitespace-nowrap shrink-0">
-                              +{formatTRY(offerPrice)} + ~{formatTRY(dealGuide.estTradeBookVal)}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-1.5 min-w-0 border-t border-white/6 pt-0.5">
-                            <span className="text-slate-300 font-semibold truncate">
-                              {bi('Tahmini Net Sonuç', 'Est. Net Result')}
-                            </span>
-                            <span
-                              className={`font-mono font-extrabold whitespace-nowrap shrink-0 ${
-                                dealGuide.estProfit >= 0
-                                  ? 'text-emerald-400'
-                                  : 'text-rose-400'
-                              }`}
-                            >
-                              {dealGuide.estProfit >= 0 ? '+' : ''}
-                              {formatTRY(dealGuide.estProfit)}
-                              {dealGuide.estProfit >= 0
-                                ? bi(' · KÂR', ' · PROFIT')
-                                : bi(' · ZARAR', ' · LOSS')}
-                            </span>
-                          </div>
-                        </div>
-                      ) : dealGuide?.mode === 'BUYER' ? (
-                        <div className="space-y-0.5">
-                          <div className="flex items-center justify-between gap-1.5 min-w-0">
-                            <span className="text-slate-400 truncate">
-                              {bi('Piyasa / Maliyet', 'Market / Cost')}
-                            </span>
-                            <span className="font-mono text-slate-200 whitespace-nowrap shrink-0">
-                              {formatTRY(dealGuide.marketVal)} /{' '}
-                              <span className="text-slate-400">
-                                {formatTRY(dealGuide.costBasis)}
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span>{bi('Başabaş Fark / Etiket Farkı', 'Break-Even / Tag Diff')}</span>
+                              <span className="font-mono text-amber-200">
+                                +{formatTRY(dealGuide.breakEvenCashDiff)} / +{formatTRY(dealGuide.stickerCashDiff)}
                               </span>
-                            </span>
+                            </div>
                           </div>
-                          <div className="flex items-center justify-between gap-1.5 min-w-0">
-                            <span className="text-slate-400 truncate">
-                              {bi('Teklif vs Piyasa', 'Offer vs Market')}
-                            </span>
-                            <span
-                              className={`font-mono font-bold whitespace-nowrap shrink-0 ${
-                                dealGuide.marketGap >= 0
-                                  ? 'text-emerald-400'
-                                  : 'text-rose-400'
-                              }`}
-                            >
-                              {dealGuide.marketGap >= 0
-                                ? `+${Math.abs(dealGuide.marketDiffPct)}% (+${formatTRY(dealGuide.marketGap)})`
-                                : `-${Math.abs(dealGuide.marketDiffPct)}% (${formatTRY(dealGuide.marketGap)})`}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-1.5 min-w-0 border-t border-white/6 pt-0.5">
-                            <span className="text-slate-300 font-semibold truncate">
-                              {bi('Tahmini Net Kâr', 'Est. Net Profit')}
-                            </span>
-                            <span
-                              className={`font-mono font-extrabold whitespace-nowrap shrink-0 ${
-                                dealGuide.estProfit >= 0
-                                  ? 'text-emerald-400'
-                                  : 'text-rose-400'
-                              }`}
-                            >
-                              {dealGuide.estProfit >= 0 ? '+' : ''}
-                              {formatTRY(dealGuide.estProfit)}
-                              {dealGuide.estProfit < 0
-                                ? bi(' · ZARAR', ' · LOSS')
-                                : ''}
-                            </span>
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Block 5 (Pinned Bottom Footer): Seller Contract Refusal Decision OR Primary Offer CTA */}
@@ -3003,15 +3078,26 @@ export const CounterView: React.FC<CounterViewProps> = ({
                           type="button"
                           disabled={encounter.type === 'SELLER' && offerPrice > cash}
                           onClick={handleOfferClick}
-                          className="w-full h-[34px] [@media(min-height:560px)]:h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 text-responsive font-extrabold text-slate-950 hover:bg-amber-400 active:scale-[0.99] transition-transform disabled:opacity-35 cursor-pointer whitespace-nowrap touch-manipulation"
+                          className={`w-full h-[34px] [@media(min-height:560px)]:h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl text-responsive font-extrabold active:scale-[0.99] transition-transform disabled:opacity-35 cursor-pointer whitespace-nowrap px-2 touch-manipulation ${
+                            dealGuide?.mode === 'TRADE_IN' && dealGuide.estProfit < 0
+                              ? 'bg-rose-500 text-white hover:bg-rose-400'
+                              : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                          }`}
                         >
-                          <Handshake className="w-3.5 h-3.5 [@media(min-height:560px)]:w-4 [@media(min-height:560px)]:h-4" />
-                          {encounter.type === 'TRADE_IN'
-                            ? bi(
-                                `Fark İste (+${formatTRY(offerPrice)})`,
-                                `Ask Cash (+${formatTRY(offerPrice)})`
-                              )
-                            : `${bi('Teklif Ver', 'Send Offer')} (${formatTRY(offerPrice)})`}
+                          <Handshake className="w-3.5 h-3.5 [@media(min-height:560px)]:w-4 [@media(min-height:560px)]:h-4 shrink-0" />
+                          <span className="truncate">
+                            {dealGuide?.mode === 'TRADE_IN'
+                              ? dealGuide.estProfit < 0
+                                ? bi(
+                                    `⚠️ Zararına (+${formatTRY(offerPrice)})`,
+                                    `⚠️ Loss (+${formatTRY(offerPrice)})`
+                                  )
+                                : bi(
+                                    `Fark İste (+${formatTRY(offerPrice)})`,
+                                    `Ask Diff (+${formatTRY(offerPrice)})`
+                                  )
+                              : `${bi('Teklif Ver', 'Send Offer')} (${formatTRY(offerPrice)})`}
+                          </span>
                         </button>
 
                         <div className="grid grid-cols-2 gap-1.5">
@@ -3022,10 +3108,25 @@ export const CounterView: React.FC<CounterViewProps> = ({
                               encounter.customerPrice > cash
                             }
                             onClick={onAcceptCurrentPrice}
-                            className="h-[30px] [@media(min-height:560px)]:h-[34px] rounded-lg border border-emerald-400/35 bg-emerald-500/15 text-responsive font-bold text-emerald-200 hover:bg-emerald-500/25 active:scale-[0.98] transition-transform disabled:opacity-35 cursor-pointer whitespace-nowrap truncate px-1.5 touch-manipulation"
+                            title={
+                              dealGuide?.mode === 'TRADE_IN'
+                                ? bi(
+                                    `Müşterinin mevcut teklifini kabul edersen: Gelen (~${formatTRY(dealGuide.estTradeBookVal)}) + ${formatTRY(encounter.customerPrice)} nakit = ~${formatTRY(dealGuide.customerTotalReceived)} (Maliyetin: ${formatTRY(dealGuide.givenCost)})`,
+                                    `Accepting gives: In (~${formatTRY(dealGuide.estTradeBookVal)}) + ${formatTRY(encounter.customerPrice)} cash = ~${formatTRY(dealGuide.customerTotalReceived)} (Your cost: ${formatTRY(dealGuide.givenCost)})`
+                                  )
+                                : undefined
+                            }
+                            className={`h-[30px] [@media(min-height:560px)]:h-[34px] rounded-lg border text-responsive font-bold active:scale-[0.98] transition-transform disabled:opacity-35 cursor-pointer whitespace-nowrap truncate px-1.5 touch-manipulation ${
+                              dealGuide?.mode === 'TRADE_IN' &&
+                              dealGuide.customerOfferProfit < 0
+                                ? 'border-rose-400/55 bg-rose-500/18 text-rose-200 hover:bg-rose-500/28'
+                                : 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                            }`}
                           >
-                            {encounter.type === 'TRADE_IN'
-                              ? `✓ ${bi('Takas', 'Trade')} (+${formatTRY(encounter.customerPrice)})`
+                            {dealGuide?.mode === 'TRADE_IN'
+                              ? dealGuide.customerOfferProfit < 0
+                                ? `⚠️ ${bi('Zararına', 'Loss')} (${formatTRY(dealGuide.customerOfferProfit)})`
+                                : `✓ ${bi('Kabul', 'Accept')} (+${formatTRY(encounter.customerPrice)})`
                               : `✓ ${bi('Kabul', 'Accept')} (${formatTRY(encounter.customerPrice)})`}
                           </button>
                           <button
@@ -3038,7 +3139,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
                             }`}
                           >
                             {isStolenAlertExposed
-                              ? bi('🛡️ İhbar & Reddet (+İtibar)', '🛡️ Report & Reject (+Rep)')
+                              ? bi('🛡️ İhbar & Reddet', '🛡️ Report & Reject')
                               : bi('Kalsın', 'Pass')}
                           </button>
                         </div>
@@ -3179,28 +3280,65 @@ export const CounterView: React.FC<CounterViewProps> = ({
                         })()}
 
                         <div className="space-y-1 tabular-nums">
-                          {hasRepairBench && (
-                            <button
-                              type="button"
-                              disabled={cash < partCost}
-                              onClick={() => onExpressRepairMini(expressPartQuality)}
-                              className="w-full rounded-xl bg-amber-500 py-1.5 px-2 text-center text-slate-950 hover:bg-amber-400 disabled:opacity-35 cursor-pointer"
-                            >
-                              <div className="inline-flex items-center justify-center gap-1 text-responsive font-extrabold">
-                                <Zap className="w-3.5 h-3.5" />
-                                {bi('Tezgâhta Onar (Mini Tamir)', 'Bench Mini Repair')} · {formatTRY(partCost)}
+                          {(() => {
+                            const expDefects =
+                              encounter.expressDefectIds && encounter.expressDefectIds.length > 0
+                                ? encounter.expressDefectIds
+                                : encounter.expressDefectId
+                                ? [encounter.expressDefectId]
+                                : [];
+                            const expStock = getRepairCostWithStock(
+                              expDefects,
+                              spareParts,
+                              upgrades,
+                              dailyNews,
+                              false,
+                              shopLevel,
+                              legacyPath
+                            );
+                            const miniRiskPct = Math.round(
+                              getRepairAccidentRiskChance({
+                                isQuickRepair: false,
+                                missingPartsCount: expStock.missingStockCount,
+                                partQuality: expressPartQuality,
+                                upgrades,
+                                legacyPath,
+                              }) * 100
+                            );
+                            return (
+                              <div
+                                className={`rounded-md border px-2 py-0.5 text-[8.5px] font-bold flex items-center justify-between gap-1 ${
+                                  expStock.missingStockCount > 0
+                                    ? 'border-rose-400/35 bg-rose-500/12 text-rose-200'
+                                    : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
+                                }`}
+                              >
+                                <span className="truncate">
+                                  {expStock.missingStockCount > 0
+                                    ? bi(
+                                        `⚠ ${expStock.missingStockCount} yedek parça eksik (Tazminat riski)`,
+                                        `⚠ ${expStock.missingStockCount} spare part missing (Damage risk)`
+                                      )
+                                    : bi(
+                                        '✓ Parça stokta · Tezgâhta el işçiliği %0 kaza riski',
+                                        '✓ Part stocked · Hands-on bench repair 0% accident risk'
+                                      )}
+                                </span>
+                                <span className="font-mono shrink-0">
+                                  {bi(`Risk %${miniRiskPct}`, `Risk ${miniRiskPct}%`)}
+                                </span>
                               </div>
-                            </button>
-                          )}
+                            );
+                          })()}
                           <button
                             type="button"
-                            disabled={cash < quickTotal}
-                            onClick={() => onExpressRepairQuick(expressPartQuality)}
-                            className="w-full rounded-xl bg-emerald-500 py-1.5 px-2 text-center text-slate-950 hover:bg-emerald-400 disabled:opacity-35 cursor-pointer"
+                            disabled={cash < partCost}
+                            onClick={() => onExpressRepairMini(expressPartQuality)}
+                            className="w-full rounded-xl bg-amber-500 py-2 px-2 text-center text-slate-950 hover:bg-amber-400 disabled:opacity-35 cursor-pointer"
                           >
                             <div className="inline-flex items-center justify-center gap-1 text-responsive font-extrabold">
                               <Wrench className="w-3.5 h-3.5" />
-                              {bi('Hızlı Onar', 'Quick Repair')} · {formatTRY(quickTotal)}
+                              {bi('Tezgâhta Onar (El İşçiliği)', 'Bench Hands-On Repair')} · {formatTRY(partCost)}
                             </div>
                           </button>
                           {hasMasterTech && (
@@ -3373,8 +3511,8 @@ export const CounterView: React.FC<CounterViewProps> = ({
                           onClick={() => onResolveWarranty('REPAIR')}
                           className="w-full rounded-xl bg-emerald-500 py-2 text-responsive font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-35 cursor-pointer"
                         >
-                          <ShieldCheck className="w-3.5 h-3.5 inline mr-1" />
-                          {bi('Ücretsiz Onar', 'Free Repair')} ({formatTRY(repairCost)})
+                          <Wrench className="w-3.5 h-3.5 inline mr-1" />
+                          {bi('Tezgâhta Ücretsiz Onar', 'Bench Free Warranty Repair')} ({formatTRY(repairCost)})
                         </button>
                         <button
                           type="button"
@@ -3407,24 +3545,27 @@ export const CounterView: React.FC<CounterViewProps> = ({
                           disabled={cash < swCost}
                           onClick={() => {
                             soundFX.playClick();
-                            setShowSoftwareRecoveryModal(true);
+                            setRecoveryStationMode('SOFTWARE');
                           }}
                           className="w-full min-h-[34px] rounded-xl bg-sky-500 py-2 px-3 text-responsive font-extrabold text-slate-950 hover:bg-sky-400 active:scale-[0.98] disabled:opacity-35 transition-all cursor-pointer touch-manipulation"
                         >
                           {bi(
-                            `Yazılımla Kurtar — İşlemi Başlat (${formatTRY(swCost)} · %${swPct})`,
-                            `Software Recovery — Start Tool (${formatTRY(swCost)} · ${swPct}%)`
+                            `USB Yazılım İstasyonu — Teşhis & Kurtar (${formatTRY(swCost)} · %${swPct})`,
+                            `USB Software Station — Diagnose & Recover (${formatTRY(swCost)} · ${swPct}%)`
                           )}
                         </button>
                         <button
                           type="button"
                           disabled={cash < encounter.dataRecoveryJob.cleanRoomCost}
-                          onClick={() => onResolveDataRecovery('CLEAN_ROOM')}
+                          onClick={() => {
+                            soundFX.playClick();
+                            setRecoveryStationMode('CLEAN_ROOM');
+                          }}
                           className="w-full min-h-[34px] rounded-xl bg-emerald-500 py-2 px-3 text-responsive font-extrabold text-slate-950 hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-35 transition-all cursor-pointer touch-manipulation"
                         >
                           {bi(
-                            `Temiz Oda Lab (%100 · ${formatTRY(encounter.dataRecoveryJob.cleanRoomCost)})`,
-                            `Clean Room Lab (100% · ${formatTRY(encounter.dataRecoveryJob.cleanRoomCost)})`
+                            `Temiz Oda Lab — BGA Çip Okuma (${formatTRY(encounter.dataRecoveryJob.cleanRoomCost)} · %91–99)`,
+                            `Clean Room Lab — BGA Chip-Off (${formatTRY(encounter.dataRecoveryJob.cleanRoomCost)} · 91–99%)`
                           )}
                         </button>
                         <button
@@ -3460,18 +3601,20 @@ export const CounterView: React.FC<CounterViewProps> = ({
           />
         )}
 
-      {/* INTERACTIVE SOFTWARE DATA RECOVERY MODAL */}
-      {showSoftwareRecoveryModal &&
+      {/* INTERACTIVE SOFTWARE & CLEAN ROOM DATA RECOVERY MODAL */}
+      {recoveryStationMode &&
         encounter.type === 'DATA_RECOVERY' &&
         encounter.dataRecoveryJob && (
           <SoftwareRecoveryModal
             device={encounter.device}
             job={encounter.dataRecoveryJob}
             softwareCost={encounter.dataRecoveryJob.softwareCost || 850}
-            onCancel={() => setShowSoftwareRecoveryModal(false)}
+            stationMode={recoveryStationMode}
+            onCancel={() => setRecoveryStationMode(null)}
             onComplete={(succeeded, _note, meta) => {
-              setShowSoftwareRecoveryModal(false);
-              onResolveDataRecovery('SOFTWARE', succeeded, meta);
+              const resolvedMode = recoveryStationMode;
+              setRecoveryStationMode(null);
+              onResolveDataRecovery(resolvedMode, succeeded, meta);
             }}
           />
         )}

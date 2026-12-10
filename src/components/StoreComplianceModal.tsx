@@ -178,17 +178,17 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
     },
     {
       id: 'ACHIEVEMENTS',
-      label: `${bi('Başarımlar', 'Achievements')} (${unlockedCount}/${STORE_ACHIEVEMENTS.length})`,
+      label: `${bi('Başarım', 'Awards')} ${unlockedCount}/${STORE_ACHIEVEMENTS.length}`,
       icon: <Trophy className="w-3 h-3" />,
     },
     {
       id: 'PRIVACY',
-      label: bi('Gizlilik & Veri', 'Privacy & Data'),
+      label: bi('Gizlilik', 'Privacy'),
       icon: <ShieldCheck className="w-3 h-3" />,
     },
     {
       id: 'SUPPORT',
-      label: bi('Mağaza & Destek', 'Store & Support'),
+      label: bi('Destek', 'Support'),
       icon: <Star className="w-3 h-3" />,
     },
   ];
@@ -198,68 +198,52 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
       <motion.div
         initial={{ scale: 0.95, opacity: 0, y: 8 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
-        className="w-full max-w-2xl max-h-[90dvh] sm:h-[86dvh] sm:max-h-[440px] rounded-xl border border-white/12 bg-[#141C27] shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-2xl h-[92dvh] max-h-[440px] rounded-xl border border-white/12 bg-[#141C27] shadow-2xl overflow-hidden flex flex-col"
       >
-        {/* Header with Always-Pinned Close Button & Horizontally Scrollable Tabs on Narrow Phones */}
-        <div className="px-2 sm:px-2.5 py-1.5 min-h-[34px] border-b border-white/10 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 shrink-0 bg-[#10161F]">
-          <div className="flex items-center justify-between sm:justify-start gap-1.5 w-full sm:w-auto shrink-0">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <img
-                src="/pwa-192x192.png"
-                alt="GSM Simulator"
-                className="w-4 h-4 sm:w-5 sm:h-5 rounded object-cover border border-amber-400/30 shrink-0"
-              />
-              <h2 className="font-display text-[11px] sm:text-xs font-extrabold text-slate-50 whitespace-nowrap">
-                <span className="lg:hidden">{bi('Ayarlar', 'Settings')}</span>
-                <span className="hidden lg:inline">
-                  {bi('Ayarlar & Gizlilik', 'Settings & Privacy')}
-                </span>
-              </h2>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={bi('Kapat', 'Close')}
-              className="sm:hidden flex h-[26px] w-[26px] items-center justify-center rounded-md border border-white/12 bg-[#1E2836] text-slate-200 hover:text-white hover:bg-[#273447] cursor-pointer shrink-0 touch-manipulation"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+        {/* Single-Row Landscape Header (Zero Scroll) */}
+        <div className="px-2.5 py-1.5 min-h-[34px] border-b border-white/10 flex items-center justify-between gap-1.5 shrink-0 bg-[#10161F]">
+          <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+            <img
+              src="/pwa-192x192.png"
+              alt="GSM Simulator"
+              className="w-4 h-4 rounded object-cover border border-amber-400/30 shrink-0"
+            />
+            <h2 className="font-display text-[11px] sm:text-xs font-extrabold text-slate-50 whitespace-nowrap">
+              {bi('Ayarlar', 'Settings')}
+            </h2>
           </div>
 
-          <div className="flex items-center justify-between sm:justify-end gap-1 w-full sm:w-auto min-w-0">
-            <div className="flex items-center gap-1 flex-1 sm:flex-initial min-w-0 overflow-x-auto no-scrollbar">
-              {tabs.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTab(t.id)}
-                  className={`inline-flex items-center justify-center gap-1 h-[26px] rounded-md px-2 text-[9.5px] sm:text-[10px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
-                    tab === t.id
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'text-slate-300 hover:bg-white/[0.06] hover:text-slate-50'
-                  }`}
-                >
-                  <span className="shrink-0">{t.icon}</span>
-                  <span>{t.label}</span>
-                </button>
-              ))}
-            </div>
+          <div className="flex items-center gap-1 min-w-0">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`inline-flex items-center justify-center gap-1 h-[24px] rounded-md px-1.5 sm:px-2 text-[9.5px] sm:text-[10px] font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 touch-manipulation ${
+                  tab === t.id
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'text-slate-300 hover:bg-white/[0.06] hover:text-slate-50'
+                }`}
+              >
+                <span className="hidden md:inline-flex shrink-0">{t.icon}</span>
+                <span>{t.label}</span>
+              </button>
+            ))}
             <button
               type="button"
               onClick={onClose}
               aria-label={bi('Kapat', 'Close')}
-              className="hidden sm:flex ml-0.5 h-[26px] w-[26px] items-center justify-center rounded-md border border-white/12 bg-[#1E2836] text-slate-200 hover:text-white hover:bg-[#273447] cursor-pointer shrink-0 touch-manipulation"
+              className="flex ml-0.5 h-[24px] w-[24px] items-center justify-center rounded-md border border-white/12 bg-[#1E2836] text-slate-200 hover:text-white hover:bg-[#273447] cursor-pointer shrink-0 touch-manipulation"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Scrollable Responsive Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto pasaj-scroll overscroll-contain touch-pan-y p-2">
+        {/* Zero-Scroll Landscape Body */}
+        <div className="flex-1 min-h-0 overflow-hidden p-2">
           {tab === 'SETTINGS' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 sm:grid-rows-3 gap-1.5 sm:gap-2 sm:h-full min-h-0">
+            <div className="grid grid-cols-2 grid-rows-3 gap-1.5 h-full min-h-0">
               {/* Language Switcher */}
               <div className="rounded-xl border border-amber-400/35 bg-[#182230] px-2.5 py-2 flex items-center justify-between gap-2 min-h-0 overflow-hidden">
                 <div className="flex items-center gap-2 min-w-0">
@@ -448,20 +432,20 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
           )}
 
           {tab === 'ACHIEVEMENTS' && (
-            <div className="flex flex-col gap-1.5 sm:gap-2 sm:h-full min-h-0">
-              <div className="shrink-0 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 sm:px-3 py-1.5 flex items-center justify-between tabular-nums">
-                <div className="text-[11px] sm:text-xs font-extrabold text-slate-50 truncate">
+            <div className="flex flex-col gap-1.5 h-full min-h-0">
+              <div className="shrink-0 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 flex items-center justify-between tabular-nums">
+                <div className="text-[10.5px] font-extrabold text-slate-50 truncate">
                   {bi(
                     `Play Games / Game Center · ${unlockedCount}/${STORE_ACHIEVEMENTS.length} Başarım`,
                     `Play Games / Game Center · ${unlockedCount}/${STORE_ACHIEVEMENTS.length} Unlocked`
                   )}
                 </div>
-                <div className="font-mono text-xs sm:text-sm font-extrabold text-amber-400 shrink-0">
+                <div className="font-mono text-xs font-extrabold text-amber-400 shrink-0">
                   {totalPoints} / {maxPoints} P
                 </div>
               </div>
 
-              <div className="sm:flex-1 min-h-0 grid grid-cols-2 sm:grid-cols-4 sm:grid-rows-2 gap-1.5 sm:gap-2">
+              <div className="flex-1 min-h-0 grid grid-cols-4 grid-rows-2 gap-1.5">
                 {STORE_ACHIEVEMENTS.map((ach) => {
                   const unlocked = ach.check(shop);
                   const locAch = getLocalizedAchievement(ach, lang);
@@ -511,9 +495,9 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
           )}
 
           {tab === 'PRIVACY' && (
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:h-full min-h-0">
+            <div className="grid grid-cols-12 gap-2 h-full min-h-0">
               {/* Left: Policy & Deletion */}
-              <div className="col-span-1 sm:col-span-6 flex flex-col justify-between gap-1.5 sm:gap-2 min-h-0">
+              <div className="col-span-6 flex flex-col justify-between gap-1.5 min-h-0">
                 <div className="flex-1 min-h-0 rounded-xl border border-white/10 bg-[#182230] p-2 sm:p-2.5 flex flex-col justify-between gap-1 overflow-hidden">
                   <div className="flex items-center justify-between gap-1.5 shrink-0">
                     <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-slate-100 truncate">
@@ -641,7 +625,7 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
               </div>
 
               {/* Right: Save Backup JSON */}
-              <div className="col-span-1 sm:col-span-6 rounded-xl border border-white/10 bg-[#182230] p-2 sm:p-2.5 flex flex-col justify-between gap-1.5 min-h-[160px] sm:min-h-0">
+              <div className="col-span-6 rounded-xl border border-white/10 bg-[#182230] p-2 flex flex-col justify-between gap-1.5 min-h-0">
                 <div className="space-y-1.5 shrink-0">
                   <div className="text-[11px] sm:text-xs font-bold text-slate-100 truncate">
                     {bi('Kayıt Yedeği (JSON Export / Import)', 'Save Backup (JSON Export / Import)')}
@@ -697,9 +681,9 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
           )}
 
           {tab === 'SUPPORT' && (
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:h-full min-h-0">
+            <div className="grid grid-cols-12 gap-2 h-full min-h-0">
               {/* Left: Rate Us + Build Meta */}
-              <div className="col-span-1 sm:col-span-6 flex flex-col justify-between gap-1.5 sm:gap-2 min-h-0">
+              <div className="col-span-6 flex flex-col justify-between gap-1.5 min-h-0">
                 <div className="rounded-xl border border-amber-500/30 bg-[#182230] p-2.5 text-center space-y-1 shrink-0">
                   <div className="font-display text-xs sm:text-sm font-bold text-slate-100">
                     {bi('GSM Simulator’ı Değerlendir!', 'Rate GSM Simulator!')}
@@ -759,15 +743,15 @@ export const StoreComplianceModal: React.FC<StoreComplianceModalProps> = ({
                   </div>
                   <div className="text-slate-500 leading-tight line-clamp-2">
                     {bi(
-                      'Parodi markalar (Samxung, aPhone, PocoPop, RedMix, FoldZ, LuminaCam, NovaFold) tamamen kurgusaldır.',
-                      'Parody brands (Samxung, aPhone, PocoPop, RedMix, FoldZ, LuminaCam, NovaFold) are purely fictional.'
+                      'Kurgusal markalar (Somxung, aPhone, PocoPop, FedMix, ColdZ, LuminaCam, NovaFold) tamamen oyuna özeldir.',
+                      'Fictional brands (Somxung, aPhone, PocoPop, FedMix, ColdZ, LuminaCam, NovaFold) are purely fictional.'
                     )}
                   </div>
                 </div>
               </div>
 
               {/* Right: Feedback Box */}
-              <div className="col-span-1 sm:col-span-6 rounded-xl border border-white/10 bg-[#182230] p-2 sm:p-2.5 flex flex-col justify-between gap-1.5 min-h-[160px] sm:min-h-0">
+              <div className="col-span-6 rounded-xl border border-white/10 bg-[#182230] p-2 flex flex-col justify-between gap-1.5 min-h-0">
                 <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-slate-100 shrink-0">
                   <MessageSquare className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span className="truncate">{bi('Öneri & Hata Bildirimi', 'Feedback & Bug Report')}</span>

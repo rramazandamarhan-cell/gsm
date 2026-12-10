@@ -60,34 +60,30 @@ export const OfflineEarningsModal: React.FC<OfflineEarningsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-2">
-      <div className="w-full max-w-[360px] max-h-[88dvh] flex flex-col overflow-y-auto pasaj-scroll overscroll-contain rounded-xl border border-amber-500/40 bg-[#151C26] p-2.5 sm:p-3 shadow-2xl">
-        <div className="flex items-center gap-1 text-[10px] font-semibold text-amber-300 mb-0.5">
-          <Clock className="w-3 h-3 shrink-0" />
-          <span>
-            {bi(`Hoş Geldin Usta · ${timeText} Yoktun`, `Welcome Back · Away ${timeText}`)}
-          </span>
-        </div>
-
-        <h2 className="font-display text-xs sm:text-sm font-bold text-slate-50 leading-tight">
-          {bi('Sen Yokken Dükkan Çalıştı!', 'Your Shop Kept Earning!')}
-        </h2>
-        <p className="text-[10px] text-slate-400 mt-0.5 leading-snug">
-          {bi(
-            'Ekibin, şubelerin ve pasif satışlarından biriken kasa geliri hazır.',
-            'Passive income from your staff, branches, and off-hours sales is ready.'
-          )}
-        </p>
-
-        <div className="my-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2 text-center">
-          <div className="text-[9.5px] text-emerald-200 font-medium">
-            {bi('Biriken Gece Geliri', 'Offline Cash Accumulated')}
+      <div className="w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden rounded-xl border border-amber-500/40 bg-[#151C26] p-3 shadow-2xl gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1 text-[9.5px] font-semibold text-amber-300">
+              <Clock className="w-3 h-3 shrink-0" />
+              <span className="truncate">
+                {bi(`Hoş Geldin Usta · ${timeText} Yoktun`, `Welcome Back · Away ${timeText}`)}
+              </span>
+            </div>
+            <h2 className="font-display text-xs sm:text-sm font-bold text-slate-50 leading-tight truncate">
+              {bi('Sen Yokken Dükkan Çalıştı!', 'Your Shop Kept Earning!')}
+            </h2>
           </div>
-          <div className="font-mono text-base sm:text-lg font-extrabold text-emerald-400 mt-0.5 tabular-nums">
-            +{formatTRY(summary.baseCash)}
+          <div className="shrink-0 rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1 text-right tabular-nums">
+            <div className="text-[8.5px] text-emerald-200 font-medium">
+              {bi('Gece Geliri', 'Offline Cash')}
+            </div>
+            <div className="font-mono text-sm font-extrabold text-emerald-400 leading-tight">
+              +{formatTRY(summary.baseCash)}
+            </div>
           </div>
         </div>
 
-        <div className="space-y-1 mb-2">
+        <div className="space-y-1">
           {summary.sources.slice(0, 3).map((src, idx) => (
             <div
               key={idx}
@@ -99,7 +95,7 @@ export const OfflineEarningsModal: React.FC<OfflineEarningsModalProps> = ({
           ))}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             disabled={watchingAd}

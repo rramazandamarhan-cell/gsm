@@ -186,6 +186,21 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
           'En inatçı müşteriyi bile taze demlenmiş iki ince belli çayla pamuk gibi yumuşatma sanatındaki üstün diplomasisi nedeniyle takdim edilmiştir!',
           'Presented for supreme tea diplomacy — melting even the toughest hagglers with two cups of freshly brewed Turkish tea!'
         );
+      case 'REPAIR_NO_LOSS':
+        return bi(
+          'Müşteri kaybetmeden peş peşe kusursuz tamir çıkarma soğukkanlılığı ve atölye disiplininden dolayı Pasaj Ustalık Belgesi ile onurlandırılmıştır!',
+          'Honored for completing consecutive flawless repairs without losing a single customer at the counter!'
+        );
+      case 'CLEAN_INSPECT_DEALS':
+        return bi(
+          'Hiçbir cihazı 4/4 ekspertizden geçirmeden almama titizliği ve sahte IMEI avcılığındaki dikkatiyle örnek esnaf seçilmiştir!',
+          'Recognized for disciplined 4/4 full inspection on every purchase without letting a single hidden defect slip by!'
+        );
+      case 'PROFIT_STREAK_HIGH_REP':
+        return bi(
+          '4.5★ üzeri yüksek itibarı korurken üst üste kârlı günler kapatarak sürdürülebilir esnaflığın zirvesine ulaştığı için takdim edilmiştir!',
+          'Awarded for sustaining a multi-day profit streak while keeping shop reputation above 4.5★!'
+        );
       default:
         return bi(
           'Pasaj ticaret ahlakı, keskin esnaf sezgisi ve günün görevini alnının akıyla tamamlama başarısından dolayı bu onur belgesi verilmiştir!',
@@ -233,9 +248,9 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
 
   return (
     <div className="h-full flex-1 min-h-0 flex flex-col overflow-hidden bg-[#0F141B] p-1.5 [@media(min-height:560px)]:p-2 gap-1.5">
-      {/* COMPACT LEVEL + XP + STREAK + SUB-TAB HEADER */}
-      <div className="shrink-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 rounded-xl border border-white/10 bg-[#151D28] px-2 py-1">
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 w-full sm:w-auto">
+      {/* COMPACT LANDSCAPE LEVEL + XP + STREAK + SUB-TAB HEADER (ZERO SCROLL) */}
+      <div className="shrink-0 flex flex-nowrap items-center justify-between gap-1 rounded-xl border border-white/10 bg-[#151D28] px-1.5 py-1 overflow-hidden">
+        <div className="flex items-center gap-0.5 md:gap-1 min-w-0 overflow-hidden">
           {(
             [
               ['STORY', BookOpen, bi('Hikâye', 'Story'), readyStoryCount],
@@ -243,24 +258,24 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
               ['WEEKLY', Calendar, bi('Haftalık', 'Weekly'), readyWeeklyCount],
               ['MILESTONES', Trophy, bi('Kariyer', 'Career'), readyMilestoneCount],
               ['PRESTIGE', Crown, bi('Prestij', 'Prestige'), prestigeReady ? 1 : 0],
-              ['ROADMAP', Sparkles, bi('Yol Haritası', 'Roadmap'), 0],
-              ['COLLECTION', Smartphone, bi('Katalog', 'Catalog'), 0],
+              ['ROADMAP', Sparkles, bi('Yol', 'Map'), 0],
+              ['COLLECTION', Smartphone, bi('Katalog', 'Dex'), 0],
             ] as const
           ).map(([id, Icon, label, badge]) => (
             <button
               key={id}
               type="button"
               onClick={() => setSubTab(id)}
-              className={`inline-flex items-center gap-1 rounded-lg px-1.5 sm:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[10px] [@media(min-height:560px)]:text-[10.5px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-0.5 md:gap-1 rounded-lg px-1.5 md:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9px] md:text-[10px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 subTab === id
                   ? 'bg-amber-500 text-slate-950'
                   : 'bg-[#0E141D] text-slate-300 hover:text-white border border-white/10'
               }`}
             >
-              <Icon className="w-3 h-3" />
-              {label}
+              <Icon className="hidden md:block w-3 h-3 shrink-0" />
+              <span>{label}</span>
               {badge > 0 && (
-                <span className="rounded bg-emerald-400 px-1 font-mono text-[9px] font-extrabold text-slate-950">
+                <span className="rounded bg-emerald-400 px-1 font-mono text-[8px] font-extrabold text-slate-950">
                   +{badge}
                 </span>
               )}
@@ -269,23 +284,23 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
         </div>
 
         {/* Inline Rank, Infinite Level XP Bar & Daily Streak Claim */}
-        <div className="flex items-center gap-1.5 tabular-nums shrink-0">
+        <div className="flex items-center justify-end gap-1 tabular-nums shrink-0">
           <div
-            className="flex items-center gap-1 rounded-lg border border-amber-400/25 bg-[#0E141D] px-2 py-0.5 text-[9.5px] [@media(min-height:560px)]:text-[10px]"
+            className="flex items-center gap-1 rounded-lg border border-amber-400/25 bg-[#0E141D] px-1.5 py-0.5 text-[9px] md:text-[9.5px]"
             title={bi(
               `Sv. ${lvlProg.level + 1} bonusu: +${formatTRY(nextLevelBonus)} (${lvlProg.currentInLevel}/${lvlProg.neededForNext} XP)`,
               `Lv. ${lvlProg.level + 1} bonus: +${formatTRY(nextLevelBonus)} (${lvlProg.currentInLevel}/${lvlProg.neededForNext} XP)`
             )}
           >
-            <Award className="w-3 h-3 text-amber-400 shrink-0" />
+            <Award className="hidden md:block w-3 h-3 text-amber-400 shrink-0" />
             <span className="font-mono font-extrabold text-amber-300 whitespace-nowrap">
               {bi(`Sv.${lvlProg.level}`, `Lv.${lvlProg.level}`)}
             </span>
-            <span className="hidden md:inline font-bold text-slate-200 truncate max-w-[100px]">
+            <span className="hidden lg:inline font-bold text-slate-200 truncate max-w-[96px]">
               {rank}
             </span>
-            <div className="hidden sm:flex items-center gap-1">
-              <div className="w-10 h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div className="hidden lg:flex items-center gap-1">
+              <div className="w-8 h-1.5 rounded-full bg-white/10 overflow-hidden">
                 <div
                   className="h-full bg-amber-400 transition-all"
                   style={{ width: `${lvlProg.percent}%` }}
@@ -298,15 +313,15 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
           </div>
 
           {!shop.dailyStreakClaimed && todayStreakReward && (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-0.5 md:gap-1">
               <button
                 type="button"
                 disabled={dailyStreakClaiming}
                 onClick={() => onClaimDailyStreak(false)}
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] [@media(min-height:560px)]:text-[10px] font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-0.5 rounded-lg bg-emerald-500 px-1.5 py-0.5 text-[8.5px] md:text-[9px] font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
               >
-                <Gift className="w-3 h-3" />
-                {bi('Günlük', 'Daily')} +{formatTRY(todayStreakReward.cash)}
+                <Gift className="hidden md:block w-2.5 h-2.5" />
+                +{formatTRY(todayStreakReward.cash)}
               </button>
               <button
                 type="button"
@@ -316,12 +331,12 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
                   'Ödüllü reklam izleyerek günlük ödülü 2x al',
                   'Watch a rewarded ad to claim 2x daily bonus'
                 )}
-                className="inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-amber-500/20 px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] [@media(min-height:560px)]:text-[10px] font-extrabold text-amber-200 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-0.5 rounded-lg border border-amber-400/50 bg-amber-500/20 px-1 md:px-1.5 py-0.5 text-[8.5px] md:text-[9px] font-extrabold text-amber-200 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
               >
-                <PlayCircle className="w-3 h-3 text-amber-300" />
+                <PlayCircle className="w-2.5 h-2.5 text-amber-300" />
                 {dailyStreakClaiming
-                  ? bi('Reklam...', 'Loading...')
-                  : `${bi('2x İzle', '2x Ad')} (+${formatTRY(todayStreakReward.cash * 2)})`}
+                  ? bi('...', '...')
+                  : bi('2x', '2x')}
               </button>
             </div>
           )}
@@ -329,7 +344,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
           <button
             type="button"
             onClick={onBackToCounter}
-            className="rounded-lg border border-white/10 bg-[#1B2432] px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[10px] [@media(min-height:560px)]:text-[10.5px] font-semibold text-slate-200 hover:bg-[#243042] whitespace-nowrap cursor-pointer"
+            className="inline-flex rounded-lg border border-white/10 bg-[#1B2432] px-1.5 py-0.5 [@media(min-height:560px)]:py-1 text-[9px] md:text-[9.5px] font-semibold text-slate-200 hover:bg-[#243042] whitespace-nowrap cursor-pointer"
           >
             ← {bi('Tezgah', 'Counter')}
           </button>
@@ -569,8 +584,15 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
                         +{formatTRY(q.reward)}
                       </span>
                     </div>
-                    <div className="text-[9px] text-amber-300/90 font-semibold mt-0.5 truncate">
-                      {diffText} · +{q.xpReward} XP
+                    <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                      <span className="text-[9px] text-amber-300/90 font-semibold truncate">
+                        {diffText} · +{q.xpReward} XP
+                      </span>
+                      {q.isConditional && q.conditionLabelTr && (
+                        <span className="rounded bg-sky-500/15 border border-sky-400/35 px-1 py-0 text-[8.5px] font-bold text-sky-200 truncate">
+                          {lang === 'en' ? q.conditionLabelEn : q.conditionLabelTr}
+                        </span>
+                      )}
                     </div>
                     <p className="text-[10px] text-slate-300 mt-1 leading-tight line-clamp-2 [@media(min-height:540px)]:line-clamp-3">
                       {loc.description}
@@ -707,8 +729,15 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
                         +{formatTRY(q.reward)}
                       </span>
                     </div>
-                    <div className="text-[9px] text-amber-300 font-bold mt-0.5 truncate">
-                      {bi('Haftalık Sezon', 'Weekly Season')} · +{q.xpReward} XP
+                    <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                      <span className="text-[9px] text-amber-300 font-bold truncate">
+                        {bi('Haftalık Sezon', 'Weekly Season')} · +{q.xpReward} XP
+                      </span>
+                      {q.isConditional && q.conditionLabelTr && (
+                        <span className="rounded bg-sky-500/15 border border-sky-400/35 px-1 py-0 text-[8.5px] font-bold text-sky-200 truncate">
+                          {lang === 'en' ? q.conditionLabelEn : q.conditionLabelTr}
+                        </span>
+                      )}
                     </div>
                     <p className="text-[10px] text-slate-300 mt-1 leading-tight line-clamp-2 [@media(min-height:540px)]:line-clamp-3">
                       {loc.description}
@@ -1232,39 +1261,39 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[92dvh] overflow-y-auto pasaj-scroll rounded-2xl border-2 border-amber-400/70 bg-gradient-to-b from-[#1D1810] via-[#151B26] to-[#111720] p-3.5 sm:p-4 shadow-2xl space-y-2.5 sm:space-y-3 text-center relative"
+            className="w-full max-w-lg max-h-[92dvh] overflow-hidden rounded-xl border-2 border-amber-400/70 bg-gradient-to-b from-[#1D1810] via-[#151B26] to-[#111720] p-3 shadow-2xl space-y-2 text-center relative"
           >
             <button
               type="button"
               onClick={() => setDiplomaQuest(null)}
               aria-label={bi('Kapat', 'Close')}
-              className="absolute top-3 right-3 flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-slate-300 hover:text-white cursor-pointer"
+              className="absolute top-2.5 right-2.5 flex h-6 w-6 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-slate-300 hover:text-white cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
 
             <div className="space-y-0.5">
-              <div className="font-mono text-[9.5px] font-extrabold uppercase tracking-[0.18em] text-amber-400">
+              <div className="font-mono text-[9px] font-extrabold uppercase tracking-[0.16em] text-amber-400">
                 {bi('PASAJ ESNAF ODASI RESMİ BELGESİ', 'ARCADE MERCHANTS GUILD CERTIFICATE')}
               </div>
-              <h3 className="font-display text-sm [@media(min-height:560px)]:text-base font-extrabold text-amber-200">
+              <h3 className="font-display text-sm font-extrabold text-amber-200">
                 {bi('ESNAF DİPLOMASI', 'MERCHANT DIPLOMA')}
               </h3>
-              <div className="text-[10.5px] font-bold text-emerald-300">
+              <div className="text-[10px] font-bold text-emerald-300">
                 {playstyleInfo.diplomaTitle} · {bi(`Sv.${lvlProg.level}`, `Lv.${lvlProg.level}`)} · {rank}
               </div>
             </div>
 
-            <div className="rounded-xl border border-amber-400/30 bg-[#0D131C]/90 px-3.5 py-2.5 space-y-1">
+            <div className="rounded-lg border border-amber-400/30 bg-[#0D131C]/90 px-3 py-2 space-y-0.5">
               <div className="text-[11px] font-extrabold text-slate-100">
                 {getLocalizedQuest(diplomaQuest, lang).title}
               </div>
-              <p className="text-[10.5px] [@media(min-height:560px)]:text-[11px] italic text-amber-100/95 leading-snug">
+              <p className="text-[10px] italic text-amber-100/95 leading-snug line-clamp-3">
                 “{getWittyDiplomaQuote(diplomaQuest)}”
               </p>
             </div>
 
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0E141D] px-3 py-1.5 text-[11px] font-mono tabular-nums">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#0E141D] px-2.5 py-1 text-[10.5px] font-mono tabular-nums">
               <span className="text-slate-400">
                 {bi('Mühür:', 'Seal:')} <strong className="text-amber-300">PASAJ GSM #{shop.day}</strong>
               </span>
@@ -1276,7 +1305,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
             <button
               type="button"
               onClick={() => setDiplomaQuest(null)}
-              className="w-full rounded-xl bg-amber-500 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-400 cursor-pointer"
+              className="w-full rounded-lg bg-amber-500 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-400 cursor-pointer"
             >
               {bi('Diplomayı Duvara As (Kapat)', 'Frame on Shop Wall (Close)')}
             </button>

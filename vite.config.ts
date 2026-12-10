@@ -168,6 +168,9 @@ export default defineConfig(() => {
         },
       },
     ],
+    optimizeDeps: {
+      include: ['firebase/app', 'firebase/auth', 'firebase/firestore/lite'],
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

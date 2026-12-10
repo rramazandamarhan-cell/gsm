@@ -13,7 +13,7 @@ Bilgisayarınızda projeyi dışa aktardıktan sonra tek seferlik şu komutları
 
 ```bash
 npm install
-npm install @capacitor/core @capacitor/android @capacitor/ios @capacitor/haptics @capacitor/status-bar @capacitor/splash-screen @capacitor/screen-orientation @capacitor-community/admob @capgo/native-purchases@7.19.3
+npm install @capacitor/core @capacitor/android @capacitor/ios @capacitor/preferences@7 @capacitor/haptics @capacitor/status-bar @capacitor/splash-screen @capacitor/screen-orientation @capacitor-community/admob @capgo/native-purchases@7.19.3
 npm install -D @capacitor/cli
 npm run build
 npx cap add android
@@ -22,7 +22,7 @@ npm run cap:sync
 ```
 
 ### Android Studio (.aab Derleme)
-1. `android/app/src/main/AndroidManifest.xml` içine Google Play Faturalandırma iznini (`com.android.vending.BILLING`) ve Google AdMob **Android App ID** meta-data satırını ekleyin:
+1. `android/app/src/main/AndroidManifest.xml` içine Google Play Faturalandırma iznini (`com.android.vending.BILLING`), Android Auto Backup (`android:allowBackup="true"`) ve Google AdMob **Android App ID** meta-data satırını ekleyin:
    ```xml
    <uses-permission android:name="com.android.vending.BILLING"/>
    ```
@@ -31,7 +31,7 @@ npm run cap:sync
    ```
 2. `android/app/src/main/AndroidManifest.xml` içinde `MainActivity` için `android:screenOrientation="sensorLandscape"` ayarlayın.
 3. Google Play Console → *Para kazanma → Uygulama içi ürünler* altında `remove_ads` kimliğiyle (`VITE_IAP_REMOVE_ADS_PRODUCT_ID=remove_ads`) tek seferlik ürünü oluşturun.
-4. `npm run cap:android` ile Android Studio'yu açıp **Build → Generate Signed App Bundle (.aab)** ile Google Play Console'a yükleyin (veya GitHub Actions `Build Android APK & Play Store AAB` iş akışını çalıştırın).
+4. `npm run cap:android` ile Android Studio'yu açıp **Build → Generate Signed App Bundle (.aab)** ile Google Play Console'a yükleyin (veya GitHub Actions `Build Android APK & Play Store AAB` iş akışını çalıştırın — `backup_rules.xml`, `data_extraction_rules.xml`, `BILLING` ve `AdMob` otomatik işlenir).
 
 ### Xcode / Apple App Store (.ipa Derleme)
 1. `ios/App/App/Info.plist` içine:

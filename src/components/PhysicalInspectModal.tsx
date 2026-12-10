@@ -20,7 +20,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { DEFECT_CATALOG } from '../game/catalog';
+import { DEFECT_CATALOG, getPhoneModelImages } from '../game/catalog';
 import {
   getLocalizedCategoryLabel,
   getLocalizedDefect,
@@ -316,6 +316,8 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
   }, []);
 
   const isFold = device.cameraLayout === 'fold';
+  const modelImages = getPhoneModelImages(device.specId);
+  const activePhotoUrl = side === 'front' ? modelImages?.front : modelImages?.back;
   const showCrack = device.defects.includes('screen_crack') && device.inspected.screen;
   const showAftermarket =
     device.defects.includes('screen_aftermarket') && device.inspected.screen;
@@ -454,45 +456,62 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
                   fill="none"
                   className="w-full h-full drop-shadow-[0_16px_26px_rgba(0,0,0,0.7)] pointer-events-none"
                 >
-                  <rect
-                    x="10"
-                    y="8"
-                    width={isFold ? 160 : 136}
-                    height="264"
-                    rx="24"
-                    fill={device.bodyColor}
-                    stroke={showCosmetic ? '#F59E0B' : device.accentColor}
-                    strokeWidth="3"
-                  />
-                  <rect
-                    x={isFold ? 170 : 146}
-                    y="72"
-                    width="3.5"
-                    height="34"
-                    rx="1.5"
-                    fill={device.accentColor}
-                  />
-                  <rect x="6.5" y="64" width="3.5" height="22" rx="1.5" fill={device.accentColor} />
-                  <rect x="6.5" y="94" width="3.5" height="22" rx="1.5" fill={device.accentColor} />
+                  {activePhotoUrl ? (
+                    <image
+                      href={activePhotoUrl}
+                      x={isFold ? 6 : 8}
+                      y="6"
+                      width={isFold ? 168 : 140}
+                      height="268"
+                      preserveAspectRatio="xMidYMid meet"
+                    />
+                  ) : (
+                    <>
+                      <rect
+                        x="10"
+                        y="8"
+                        width={isFold ? 160 : 136}
+                        height="264"
+                        rx="24"
+                        fill={device.bodyColor}
+                        stroke={showCosmetic ? '#F59E0B' : device.accentColor}
+                        strokeWidth="3"
+                      />
+                      <rect
+                        x={isFold ? 170 : 146}
+                        y="72"
+                        width="3.5"
+                        height="34"
+                        rx="1.5"
+                        fill={device.accentColor}
+                      />
+                      <rect x="6.5" y="64" width="3.5" height="22" rx="1.5" fill={device.accentColor} />
+                      <rect x="6.5" y="94" width="3.5" height="22" rx="1.5" fill={device.accentColor} />
+                    </>
+                  )}
 
                   {side === 'front' ? (
                     <>
-                      <rect
-                        x="18"
-                        y="16"
-                        width={isFold ? 144 : 120}
-                        height="248"
-                        rx="17"
-                        fill={showAftermarket ? '#29394F' : '#0B1220'}
-                      />
-                      <rect
-                        x={isFold ? 72 : 60}
-                        y="24"
-                        width="36"
-                        height="9"
-                        rx="4.5"
-                        fill="#05080F"
-                      />
+                      {!activePhotoUrl && (
+                        <>
+                          <rect
+                            x="18"
+                            y="16"
+                            width={isFold ? 144 : 120}
+                            height="248"
+                            rx="17"
+                            fill={showAftermarket ? '#29394F' : '#0B1220'}
+                          />
+                          <rect
+                            x={isFold ? 72 : 60}
+                            y="24"
+                            width="36"
+                            height="9"
+                            rx="4.5"
+                            fill="#05080F"
+                          />
+                        </>
+                      )}
                       {showAftermarket && (
                         <g opacity="0.6">
                           <rect
@@ -638,17 +657,19 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
                   ) : (
                     /* BACK VIEW: SIM Ejected Liquid Strip + Rear Camera + Full Laser IMEI */
                     <>
-                      <rect
-                        x="16"
-                        y="14"
-                        width={isFold ? 148 : 124}
-                        height="252"
-                        rx="19"
-                        fill={device.bodyColor}
-                        stroke="#FFFFFF"
-                        strokeOpacity="0.1"
-                        strokeWidth="1"
-                      />
+                      {!activePhotoUrl && (
+                        <rect
+                          x="16"
+                          y="14"
+                          width={isFold ? 148 : 124}
+                          height="252"
+                          rx="19"
+                          fill={device.bodyColor}
+                          stroke="#FFFFFF"
+                          strokeOpacity="0.1"
+                          strokeWidth="1"
+                        />
+                      )}
 
                       {/* SIM Tray & Liquid Contact Indicator (LCI) Strip */}
                       <g>
@@ -689,24 +710,43 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
                       </g>
 
                       {/* Camera Module */}
-                      <rect
-                        x="24"
-                        y="24"
-                        width="58"
-                        height="62"
-                        rx="14"
-                        fill="#0C1118"
-                        stroke={showCameraFog ? '#F59E0B' : lensLit ? '#38BDF8' : device.accentColor}
-                        strokeOpacity="0.8"
-                        strokeWidth="1.8"
-                      />
-                      <circle cx="39" cy="40" r="10" fill="#1E293B" stroke="#64748B" strokeWidth="1.6" />
-                      <circle cx="39" cy="40" r="4.5" fill={showCameraFog ? '#CBD5E1' : '#090F1A'} />
-                      <circle cx="39" cy="67" r="10" fill="#1E293B" stroke="#64748B" strokeWidth="1.6" />
-                      <circle cx="39" cy="67" r="4.5" fill={showCameraFog ? '#CBD5E1' : '#090F1A'} />
-                      <circle cx="65" cy="54" r="9.5" fill="#1E293B" stroke="#64748B" strokeWidth="1.6" />
-                      <circle cx="65" cy="54" r="4.2" fill={showCameraFog ? '#CBD5E1' : '#090F1A'} />
-                      <circle cx="66" cy="34" r="3.5" fill="#FEF3C7" />
+                      {activePhotoUrl ? (
+                        (showCameraFog || lensLit) && (
+                          <rect
+                            x="22"
+                            y="22"
+                            width="54"
+                            height="64"
+                            rx="14"
+                            fill={lensLit ? '#38BDF8' : 'none'}
+                            fillOpacity={lensLit ? 0.14 : 0}
+                            stroke={showCameraFog ? '#F59E0B' : '#38BDF8'}
+                            strokeOpacity="0.85"
+                            strokeWidth="2"
+                          />
+                        )
+                      ) : (
+                        <>
+                          <rect
+                            x="24"
+                            y="24"
+                            width="58"
+                            height="62"
+                            rx="14"
+                            fill="#0C1118"
+                            stroke={showCameraFog ? '#F59E0B' : lensLit ? '#38BDF8' : device.accentColor}
+                            strokeOpacity="0.8"
+                            strokeWidth="1.8"
+                          />
+                          <circle cx="39" cy="40" r="10" fill="#1E293B" stroke="#64748B" strokeWidth="1.6" />
+                          <circle cx="39" cy="40" r="4.5" fill={showCameraFog ? '#CBD5E1' : '#090F1A'} />
+                          <circle cx="39" cy="67" r="10" fill="#1E293B" stroke="#64748B" strokeWidth="1.6" />
+                          <circle cx="39" cy="67" r="4.5" fill={showCameraFog ? '#CBD5E1' : '#090F1A'} />
+                          <circle cx="65" cy="54" r="9.5" fill="#1E293B" stroke="#64748B" strokeWidth="1.6" />
+                          <circle cx="65" cy="54" r="4.2" fill={showCameraFog ? '#CBD5E1' : '#090F1A'} />
+                          <circle cx="66" cy="34" r="3.5" fill="#FEF3C7" />
+                        </>
+                      )}
 
                       {showCameraFog && (
                         <g>
@@ -1429,17 +1469,22 @@ export const PhysicalInspectModal: React.FC<PhysicalInspectModalProps> = ({
                   <span className="shrink-0 text-[8.5px] font-extrabold uppercase tracking-wide text-rose-300 whitespace-nowrap">
                     {bi(`Kusur (${revealedDefects.length}):`, `Faults (${revealedDefects.length}):`)}
                   </span>
-                  <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
-                    {revealedDefects.map((d) => (
+                  <div className="flex items-center gap-1 overflow-hidden min-w-0">
+                    {revealedDefects.slice(0, 3).map((d) => (
                       <span
                         key={d}
                         title={getLocalizedDefect(d, lang).name}
-                        className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/18 px-1.5 py-0.2 text-[8.5px] font-bold text-rose-100 whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-0.5 rounded border border-rose-500/40 bg-rose-500/18 px-1.5 py-0.2 text-[8.5px] font-bold text-rose-100 whitespace-nowrap shrink-0"
                       >
                         <AlertTriangle className="w-2.5 h-2.5 text-rose-400 shrink-0" />
                         {getLocalizedDefect(d, lang).shortLabel}
                       </span>
                     ))}
+                    {revealedDefects.length > 3 && (
+                      <span className="rounded border border-rose-500/40 bg-rose-500/25 px-1 py-0.2 font-mono text-[8.5px] font-extrabold text-rose-200 shrink-0">
+                        +{revealedDefects.length - 3}
+                      </span>
+                    )}
                   </div>
                 </div>
               )}

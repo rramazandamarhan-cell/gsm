@@ -77,7 +77,7 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
         initial={{ opacity: 0, y: 14, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-        className="w-full max-w-[540px] max-h-[88dvh] flex flex-col overflow-hidden rounded-xl border-2 border-[#C8BCA6] bg-[#F4EFE4] text-[#171A1F] shadow-[0_24px_60px_rgba(0,0,0,0.68)]"
+        className="w-full max-w-[620px] max-h-[94dvh] flex flex-col overflow-hidden rounded-xl border-2 border-[#C8BCA6] bg-[#F4EFE4] text-[#171A1F] shadow-[0_24px_60px_rgba(0,0,0,0.68)]"
       >
         {/* Compact Newspaper Masthead */}
         <header className="px-2.5 py-1 border-b-2 border-[#171A1F] shrink-0">
@@ -109,29 +109,29 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
           </div>
         </header>
 
-        {/* Responsive 2-Column Front Page (Stacks Cleanly on Portrait Mobile) */}
-        <div className="flex-1 min-h-0 overflow-y-auto sm:overflow-hidden pasaj-scroll overscroll-contain touch-pan-y p-2">
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:h-full items-stretch">
+        {/* Zero-Scroll 2-Column Landscape Front Page */}
+        <div className="flex-1 min-h-0 overflow-hidden p-2">
+          <div className="grid grid-cols-12 gap-2.5 h-full items-stretch">
             {/* LEFT COLUMN: Headline + Market Effect + Flash Deal / Deliveries */}
-            <div className="sm:col-span-7 flex flex-col justify-between gap-1.5 min-h-0">
-              <div className="space-y-1.5">
+            <div className="col-span-7 flex flex-col justify-between gap-1 min-h-0 overflow-hidden">
+              <div className="space-y-1">
                 {todayInstallmentLogs.length > 0 && !isMidDayReview && (() => {
                   const totalIn = todayInstallmentLogs.reduce((s, l) => s + l.amount, 0);
                   return (
-                    <div className="rounded-lg border-2 border-emerald-700/55 bg-emerald-800/15 px-2 py-1 space-y-0.5">
-                      <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono font-extrabold text-emerald-950">
-                        <span className="inline-flex items-center gap-1">
-                          <CreditCard className="w-3 h-3 text-emerald-800" />
-                          <span>{bi('SABAH TAKSİT TAHSİLATI', 'INSTALLMENT PAYOUTS')}</span>
+                    <div className="rounded-lg border border-emerald-700/55 bg-emerald-800/15 px-2 py-0.5 space-y-0.5">
+                      <div className="flex items-center justify-between gap-1 text-[9px] font-mono font-extrabold text-emerald-950">
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <CreditCard className="w-3 h-3 text-emerald-800 shrink-0" />
+                          <span className="truncate">{bi('TAKSİT TAHSİLATI', 'INSTALLMENT PAYOUTS')}</span>
                         </span>
-                        <span className="rounded bg-emerald-700 px-1.5 py-0.2 text-white">
+                        <span className="rounded bg-emerald-700 px-1 py-0.2 text-white shrink-0">
                           +{formatTRY(totalIn)}
                         </span>
                       </div>
-                      {todayInstallmentLogs.slice(0, 3).map((log) => (
+                      {todayInstallmentLogs.slice(0, 2).map((log) => (
                         <div
                           key={log.id}
-                          className="flex items-center justify-between gap-1 text-[9.5px] font-semibold text-emerald-950 leading-tight"
+                          className="flex items-center justify-between gap-1 text-[9px] font-semibold text-emerald-950 leading-tight"
                         >
                           <span className="truncate">
                             • {log.customerName} ({log.deviceName})
@@ -155,14 +155,14 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
                   );
                   return (
                     <div
-                      className={`rounded-lg border px-2 py-1 space-y-0.5 ${
+                      className={`rounded-lg border px-2 py-0.5 space-y-0.5 ${
                         hasCritical
                           ? 'border-rose-800/45 bg-rose-900/12'
                           : 'border-emerald-800/35 bg-emerald-900/10'
                       }`}
                     >
                       <div
-                        className={`inline-flex items-center gap-1 text-[9.5px] font-mono font-extrabold ${
+                        className={`inline-flex items-center gap-1 text-[9px] font-mono font-extrabold ${
                           hasCritical ? 'text-rose-900' : 'text-emerald-900'
                         }`}
                       >
@@ -173,7 +173,7 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
                             : bi('SABAH TESLİMATLARI', 'MORNING DELIVERIES')}
                         </span>
                       </div>
-                      {morningNotifications.slice(0, 3).map((note, idx) => {
+                      {morningNotifications.slice(0, 2).map((note, idx) => {
                         const isCrit =
                           note.startsWith('POLİS TUTANAĞI') ||
                           note.startsWith('Maliye') ||
@@ -182,7 +182,7 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
                         return (
                           <div
                             key={idx}
-                            className={`text-[9.5px] font-semibold leading-tight line-clamp-2 ${
+                            className={`text-[9px] font-semibold leading-tight truncate ${
                               isCrit ? 'text-rose-950 font-bold' : 'text-[#182920]'
                             }`}
                           >
@@ -195,7 +195,7 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
                 })()}
 
                 <div>
-                  <div className="inline-flex items-center gap-1 text-[9.5px] font-mono font-bold tracking-wider text-[#B45309]">
+                  <div className="inline-flex items-center gap-1 text-[9px] font-mono font-bold tracking-wider text-[#B45309]">
                     {locNews.kind === 'drop' ? (
                       <TrendingDown className="w-3 h-3 text-rose-700" />
                     ) : locNews.kind === 'launch' ? (
@@ -206,52 +206,52 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
                     <span>{locNews.kicker}</span>
                   </div>
 
-                  <h2 className="font-display text-xs sm:text-[13px] font-extrabold leading-tight text-[#12151A]">
+                  <h2 className="font-display text-xs sm:text-[13px] font-extrabold leading-tight text-[#12151A] line-clamp-1">
                     {locNews.headline}
                   </h2>
-                  <p className="mt-0.5 text-[10px] font-semibold text-[#3C3831] leading-snug line-clamp-1">
+                  <p className="mt-0.5 text-[9.5px] font-semibold text-[#3C3831] leading-tight line-clamp-1">
                     {locNews.subheadline}
                   </p>
                 </div>
 
-                <p className="text-[9.5px] leading-snug text-[#252830] line-clamp-2">
+                <p className="text-[9px] leading-snug text-[#252830] line-clamp-2">
                   {locNews.description}
                 </p>
 
-                <div className={`rounded-md border px-2 py-0.5 text-[9.5px] font-bold ${effectTone}`}>
+                <div className={`rounded-md border px-2 py-0.5 text-[9px] font-bold truncate ${effectTone}`}>
                   {bi('Piyasa Etkisi', 'Market Effect')}: {locNews.effectSummary}
                 </div>
 
                 {/* Seasonal Market Cycle (Active Wave or 1-3 Day Advance Forecast) */}
                 {seasonal.active ? (
-                  <div className="rounded-lg border border-amber-700/45 bg-amber-500/20 px-2 py-1">
-                    <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono font-extrabold text-amber-950">
-                      <span>{bi(seasonal.badgeTr, seasonal.badgeEn)} · {bi(seasonal.titleTr, seasonal.titleEn)}</span>
-                      <span className="shrink-0">{bi(`${seasonal.daysLeft}g kaldı`, `${seasonal.daysLeft}d left`)}</span>
+                  <div className="rounded-lg border border-amber-700/45 bg-amber-500/20 px-2 py-0.5">
+                    <div className="flex items-center justify-between gap-1 text-[9px] font-mono font-extrabold text-amber-950">
+                      <span className="truncate">{bi(seasonal.badgeTr, seasonal.badgeEn)} · {bi(seasonal.titleTr, seasonal.titleEn)}</span>
+                      <span className="shrink-0">{bi(`${seasonal.daysLeft}g`, `${seasonal.daysLeft}d`)}</span>
                     </div>
-                    <div className="text-[9.5px] font-semibold text-[#231B0E] leading-tight mt-0.5">
+                    <div className="text-[9px] font-semibold text-[#231B0E] leading-tight truncate">
                       {bi(seasonal.summaryTr, seasonal.summaryEn)}
                     </div>
                   </div>
                 ) : seasonal.upcomingInDays && seasonal.upcomingInDays <= 3 && seasonal.upcomingTitleTr ? (
-                  <div className="rounded-lg border border-sky-800/35 bg-sky-900/10 px-2 py-1">
+                  <div className="rounded-lg border border-sky-800/35 bg-sky-900/10 px-2 py-0.5">
                     <div className="flex items-center justify-between gap-1 text-[9px] font-mono font-extrabold text-sky-950">
-                      <span>
-                        📅 {bi('YAKLAŞAN DÖNEM', 'UPCOMING WAVE')}: {bi(seasonal.upcomingTitleTr, seasonal.upcomingTitleEn ?? seasonal.upcomingTitleTr)}
+                      <span className="truncate">
+                        📅 {bi(seasonal.upcomingTitleTr, seasonal.upcomingTitleEn ?? seasonal.upcomingTitleTr)}
                       </span>
                       <span className="shrink-0">
-                        {bi(`${seasonal.upcomingInDays} gün sonra`, `in ${seasonal.upcomingInDays}d`)}
+                        {bi(`${seasonal.upcomingInDays}g`, `${seasonal.upcomingInDays}d`)}
                       </span>
                     </div>
-                    <div className="text-[9px] font-semibold text-[#162736] leading-tight mt-0.5">
+                    <div className="text-[9px] font-semibold text-[#162736] leading-tight truncate">
                       {bi(seasonal.upcomingTipTr ?? '', seasonal.upcomingTipEn ?? '')}
                     </div>
                   </div>
                 ) : null}
 
                 {flashWholesaleDeal && (
-                  <div className="rounded-lg border border-rose-800/45 bg-rose-900/12 px-2 py-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[9.5px] font-mono font-extrabold text-rose-900">
+                  <div className="rounded-lg border border-rose-800/45 bg-rose-900/12 px-2 py-1">
+                    <div className="flex items-center justify-between gap-2 text-[9px] font-mono font-extrabold text-rose-900">
                       <span className="inline-flex items-center gap-1">
                         <Flame className="w-3 h-3 text-rose-700" />
                         <span>
@@ -264,7 +264,7 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
                           : `${flashWholesaleDeal.remainingStock}/${flashWholesaleDeal.initialStock} ${bi('ADET', 'LEFT')}`}
                       </span>
                     </div>
-                    <div className="text-[10.5px] font-extrabold text-[#171A1F] leading-tight truncate mt-0.5">
+                    <div className="text-[9.5px] font-extrabold text-[#171A1F] leading-tight truncate">
                       {bi(
                         flashWholesaleDeal.headline,
                         `${flashWholesaleDeal.brand} flash wholesale drop! Grab stock before rivals.`
@@ -274,12 +274,12 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
                 )}
               </div>
 
-              <div className="border-t border-[#171A1F]/15 pt-1.5 flex items-center justify-between gap-2">
-                <p className="text-[10px] italic leading-tight text-[#464138] line-clamp-1">
+              <div className="border-t border-[#171A1F]/15 pt-1 flex items-center justify-between gap-2">
+                <p className="text-[9.5px] italic leading-tight text-[#464138] line-clamp-1">
                   “{locNews.gossipNote}”
                 </p>
                 {locNews.launchedModels && locNews.launchedModels.length > 0 && (
-                  <span className="shrink-0 rounded bg-[#9A3412]/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#9A3412]">
+                  <span className="shrink-0 rounded bg-[#9A3412]/15 px-1.5 py-0.5 font-mono text-[8.5px] font-bold text-[#9A3412]">
                     {bi('YENİ', 'NEW')}: {locNews.launchedModels[0]}
                   </span>
                 )}
@@ -287,7 +287,7 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
             </div>
 
             {/* RIGHT COLUMN: Compact Daily Quests + Action CTA */}
-            <aside className="sm:col-span-5 border-t sm:border-t-0 sm:border-l border-[#171A1F]/15 pt-2 sm:pt-0 sm:pl-3 flex flex-col justify-between gap-2 min-h-0">
+            <aside className="col-span-5 border-l border-[#171A1F]/15 pl-2.5 flex flex-col justify-between gap-1.5 min-h-0">
               <div>
                 <div className="flex items-center gap-1 text-[9.5px] font-mono font-bold tracking-wider text-[#555046] mb-1">
                   <Target className="w-3 h-3 text-[#B45309]" />

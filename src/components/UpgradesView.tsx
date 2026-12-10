@@ -208,49 +208,49 @@ export const UpgradesView: React.FC<UpgradesViewProps> = ({
 
   return (
     <div className="h-full flex-1 min-h-0 flex flex-col overflow-hidden bg-[#0F141B] p-1.5 [@media(min-height:560px)]:p-2 gap-1.5">
-      {/* RESPONSIVE SUB-TAB BAR + PRESTIGE & PENDING CHIP */}
-      <div className="shrink-0 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 rounded-xl border border-white/10 bg-[#151D28] px-2 py-1">
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 w-full sm:w-auto">
+      {/* COMPACT LANDSCAPE SUB-TAB BAR — ZERO SCROLL */}
+      <div className="shrink-0 flex flex-nowrap items-center justify-between gap-1 rounded-xl border border-white/10 bg-[#151D28] px-1.5 py-1 overflow-hidden">
+        <div className="flex items-center gap-1 min-w-0 overflow-hidden">
           {(
             [
-              ['EQUIPMENT', Wrench, bi(`Ekipman & Lisans (${SHOP_UPGRADES.length})`, `Gear & Permits (${SHOP_UPGRADES.length})`)],
-              ['EXPANSION', Building2, bi('Dükkanlar (6)', 'Shops (6)')],
+              ['EQUIPMENT', Wrench, bi('Ekipman', 'Gear')],
+              ['EXPANSION', Building2, bi('Dükkan', 'Shops')],
               ['DECOR', Lamp, bi('Dekor', 'Decor')],
               ['STAFF', Users, bi('Ekip', 'Staff')],
-              ['WARDROBE', Shirt, bi('Gardırop', 'Wardrobe')],
+              ['WARDROBE', Shirt, bi('Gardırop', 'Style')],
             ] as const
           ).map(([id, Icon, label]) => (
             <button
               key={id}
               type="button"
               onClick={() => setSubTab(id)}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[10px] [@media(min-height:560px)]:text-[10.5px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1 rounded-lg px-1.5 md:px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] md:text-[10.5px] font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer touch-manipulation ${
                 subTab === id
                   ? 'bg-amber-500 text-slate-950'
                   : 'bg-[#0E141D] text-slate-300 hover:text-white border border-white/10'
               }`}
             >
-              <Icon className="w-3 h-3" />
-              {label}
+              <Icon className="w-3 h-3 shrink-0" />
+              <span>{label}</span>
             </button>
           ))}
         </div>
 
-        <div className="flex items-center gap-1 text-[10px] tabular-nums shrink-0">
+        <div className="flex items-center gap-1 text-[9.5px] tabular-nums shrink-0">
           {pendingProjects.length > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9.5px] font-bold text-sky-200 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-bold text-sky-200 whitespace-nowrap">
               <Clock className="w-2.5 h-2.5" />
               {pendingProjects.length} {bi('Kurulum', 'Active')}
             </span>
           )}
-          <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9.5px] [@media(min-height:560px)]:text-[10px] font-bold text-amber-300 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-amber-300 whitespace-nowrap">
             <Sparkles className="w-2.5 h-2.5" />
             {bi('Prestij', 'Prestige')}: {prestige}
           </span>
           <button
             type="button"
             onClick={onBackToCounter}
-            className="rounded-lg border border-white/15 bg-[#1B2432] px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[10px] [@media(min-height:560px)]:text-[10.5px] font-bold text-slate-100 hover:bg-[#253246] whitespace-nowrap cursor-pointer"
+            className="rounded-lg border border-white/15 bg-[#1B2432] px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[9.5px] md:text-[10px] font-bold text-slate-100 hover:bg-[#253246] whitespace-nowrap cursor-pointer"
           >
             ← {bi('Tezgah', 'Counter')}
           </button>
@@ -302,7 +302,7 @@ export const UpgradesView: React.FC<UpgradesViewProps> = ({
             )}
           </div>
 
-          {/* Equipment Grid — 3x2 Paginated, Strict Zero Scroll */}
+          {/* Equipment Grid — 3x2 Landscape Paginated, Strict Zero Scroll */}
           <div className="h-full flex-1 min-h-0 grid grid-cols-3 grid-rows-2 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
             {visibleUpgrades.map((up) => {
               const loc = getLocalizedUpgrade(up.id, lang);
@@ -434,7 +434,7 @@ export const UpgradesView: React.FC<UpgradesViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2: 6 SHOP TIERS — 3x2 STRICT ZERO SCROLL */}
+      {/* TAB 2: 6 SHOP TIERS — 3x2 Landscape STRICT ZERO SCROLL */}
       {subTab === 'EXPANSION' && (
         <div className="h-full flex-1 min-h-0 grid grid-cols-3 grid-rows-2 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
           {ALL_TIERS.map((tier) => {
@@ -520,7 +520,7 @@ export const UpgradesView: React.FC<UpgradesViewProps> = ({
         </div>
       )}
 
-      {/* TAB 3: DECORATIONS (3x2 PAGINATED, STRICT ZERO SCROLL) */}
+      {/* TAB 3: DECORATIONS (3x2 Landscape PAGINATED, STRICT ZERO SCROLL) */}
       {subTab === 'DECOR' && (
         <div className="h-full flex-1 min-h-0 flex flex-col gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
           <div className="h-full flex-1 min-h-0 grid grid-cols-3 grid-rows-2 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
@@ -767,7 +767,7 @@ export const UpgradesView: React.FC<UpgradesViewProps> = ({
         </div>
       )}
 
-      {/* TAB 5: BOSS WARDROBE — 3x2 STRICT ZERO SCROLL */}
+      {/* TAB 5: BOSS WARDROBE — 3x2 Landscape STRICT ZERO SCROLL */}
       {subTab === 'WARDROBE' && (
         <div className="h-full flex-1 min-h-0 grid grid-cols-3 grid-rows-2 gap-1.5 [@media(min-height:560px)]:gap-2 overflow-hidden">
           {PLAYER_OUTFITS.map((outfit) => {

@@ -1,4 +1,14 @@
 import {
+  clearNativeBackup,
+  scheduleNativeBackupMirror,
+} from './nativeBackupService';
+import {
+  getOwnedPermanentPacks,
+  isPermanentPackOwned,
+  PermanentStorePackId,
+  StorePackId,
+} from './iapService';
+import {
   ACCESSORY_BUYER_LINES,
   ACCESSORY_CATALOG,
   BRAND_DISTRIBUTORS,
@@ -43,6 +53,7 @@ import {
   AccessoryStockItem,
   ActiveLoan,
   AuctionMysteryReward,
+  BankLoanOffer,
   BranchId,
   CareerMilestone,
   CustomerArchetypeId,
@@ -222,10 +233,10 @@ export function pickDailyNewspaper(
 export function pickDailyWholesaleDiscountBrand(day: number): string {
   const brands =
     day < 2
-      ? ['RedMix', 'PocoPop']
+      ? ['FedMix', 'PocoPop']
       : day < 4
-      ? ['RedMix', 'PocoPop', 'Samxung', 'aPhone']
-      : ['RedMix', 'PocoPop', 'Samxung', 'aPhone', 'FoldZ'];
+      ? ['FedMix', 'PocoPop', 'Somxung', 'aPhone']
+      : ['FedMix', 'PocoPop', 'Somxung', 'aPhone', 'ColdZ'];
   return pick(brands);
 }
 
@@ -236,9 +247,9 @@ export function generateFlashWholesaleDeal(
   // 65% chance on day 1+ to spark wholesale excitement & rival stock race!
   if (day > 1 && Math.random() > 0.68) return null;
   const eligible = FLASH_WHOLESALE_NEWS_TEMPLATES.filter((t) => {
-    if (t.brand === 'Samxung' && level < 2) return false;
+    if (t.brand === 'Somxung' && level < 2) return false;
     if (t.brand === 'aPhone' && level < 3) return false;
-    if (t.brand === 'FoldZ' && level < 5) return false;
+    if (t.brand === 'ColdZ' && level < 5) return false;
     return true;
   });
   const tpl = pick(eligible.length > 0 ? eligible : FLASH_WHOLESALE_NEWS_TEMPLATES.slice(0, 2));
@@ -901,6 +912,85 @@ export function generateSpecialCustomerOrder(
   };
 }
 
+export function generateDailyMarketFluctuation(): {
+  wholesaleMult: number;
+  sparePartMult: number;
+  wholesalePct: number;
+  sparePartPct: number;
+} {
+  const rollSwing = (): { mult: number; pct: number } => {
+    // Realistic ±5% to ±12% daily market fluctuation
+    const absPct = 5 + Math.floor(Math.random() * 8); // 5..12
+    const sign = Math.random() < 0.5 ? -1 : 1;
+    const pct = sign * absPct;
+    return { mult: Number((1 + pct / 100).toFixed(2)), pct };
+  };
+  const w = rollSwing();
+  const s = rollSwing();
+  return {
+    wholesaleMult: w.mult,
+    sparePartMult: s.mult,
+    wholesalePct: w.pct,
+    sparePartPct: s.pct,
+  };
+}
+
+export function generateDailyWholesaleStock(shopTier: ShopTier): Record<string, number> {
+  const stock: Record<string, number> = {};
+  for (const spec of PHONE_CATALOG) {
+    if (spec.tier === 'entry') {
+      stock[spec.id] = 4 + Math.min(2, Math.floor(shopTier / 2));
+    } else if (spec.tier === 'mid') {
+      stock[spec.id] = 3 + (shopTier >= 4 ? 1 : 0);
+    } else if (spec.tier === 'flagship') {
+      stock[spec.id] = 2;
+    } else {
+      stock[spec.id] = shopTier >= 5 ? 2 : 1;
+    }
+  }
+  return stock;
+}
+
+export function getWholesaleLeadDays(tier: PhoneTier, isPreOrder = false): number {
+  if (isPreOrder) return 2;
+  return tier === 'flagship' || tier === 'luxury' ? 2 : 1;
+}
+
+export function getEffectiveSparePartPrice(
+  basePrice: number,
+  dailySparePartPriceMult = 1
+): number {
+  const mult =
+    Number.isFinite(dailySparePartPriceMult) && dailySparePartPriceMult > 0.5
+      ? dailySparePartPriceMult
+      : 1;
+  return Math.max(150, Math.round((basePrice * mult) / 50) * 50);
+}
+
+export function hasMasterWorkshopPack(
+  ownedIapPacks?: PermanentStorePackId[]
+): boolean {
+  return (
+    Boolean(ownedIapPacks?.includes('pack_usta_atolye')) ||
+    isPermanentPackOwned('pack_usta_atolye')
+  );
+}
+
+export function hasPatronVipPack(
+  ownedIapPacks?: PermanentStorePackId[]
+): boolean {
+  return (
+    Boolean(ownedIapPacks?.includes('pack_patron_vip')) ||
+    isPermanentPackOwned('pack_patron_vip')
+  );
+}
+
+export function getRepairSpeedMultiplier(
+  ownedIapPacks?: PermanentStorePackId[]
+): number {
+  return hasMasterWorkshopPack(ownedIapPacks) ? 1.15 : 1.0;
+}
+
 export function getDistributorWholesalePrice(
   spec: PhoneModelSpec,
   shopTier: number,
@@ -910,7 +1000,9 @@ export function getDistributorWholesalePrice(
   flashDeal?: FlashWholesaleDeal | null,
   supplyWave?: MarketSupplyWave | null,
   fxRate?: number,
-  wholesaleTrustCount = 0
+  wholesaleTrustCount = 0,
+  dailyWholesalePriceMult = 1,
+  ownedIapPacks?: PermanentStorePackId[]
 ): number {
   const dist = getDistributorForBrand(spec.brand);
   let mult = dist.wholesaleRatio;
@@ -936,9 +1028,16 @@ export function getDistributorWholesalePrice(
   } else if (dailyDiscountBrand && dailyDiscountBrand === spec.brand) {
     mult -= 0.06;
   }
+  const vipMult = hasPatronVipPack(ownedIapPacks) ? 0.92 : 1.0;
   const waveMult = supplyWave?.wholesaleMultiplier ?? 1;
   const fxMult = getFxPriceMultiplier(fxRate);
-  return roundPrice(spec.baseValue * Math.max(0.52, mult * waveMult * fxMult));
+  const dailySwing =
+    Number.isFinite(dailyWholesalePriceMult) && dailyWholesalePriceMult > 0.5
+      ? dailyWholesalePriceMult
+      : 1;
+  return roundPrice(
+    spec.baseValue * Math.max(0.48, mult * vipMult * waveMult * fxMult * dailySwing)
+  );
 }
 
 export function estimateBrandNewRetailValue(
@@ -1321,9 +1420,53 @@ export function generateDailyQuests(
     });
   }
 
-  // Weighted random pick of 3 distinct daily quests favoring the player's style
-  const remaining = [...pool];
+  // Conditional quality & streak quests (ensuring quests test craft & consistency, not just raw count)
+  const conditionalPool: QuestCandidate[] = [
+    {
+      kind: 'REPAIR_NO_LOSS',
+      title: bi('Müşteri Kaybetmeden 3 Tamir', '3 Repairs Without a Walkout'),
+      description: bi(
+        'Bugün tek bir müşteri bile kaçırmadan 3 cihaz tamiri tamamla (müşteri ayrılırsa sayaç sıfırlanır).',
+        'Complete 3 device repairs today without losing a single customer (resets if anyone walks out).'
+      ),
+      target: 3,
+      reward: roundPrice(4200 * rewardScale),
+      xpReward: 130 + tierBump * 28,
+      difficultyTag: 'Zorlu',
+      playstyleFocus: 'REPAIR_MASTER',
+      isConditional: true,
+      conditionLabelTr: 'Müşteri kaçarsa sıfırlanır',
+      conditionLabelEn: 'Resets on customer walkout',
+      weight: 3.5,
+    },
+    {
+      kind: 'CLEAN_INSPECT_DEALS',
+      title: bi('Sıfır Riskli Ekspertiz Alımı', 'Zero-Risk Certified Buys'),
+      description: bi(
+        '4/4 ekspertiz testini bitirmeden alım yapmadan 2 adet 2. el telefon satın al.',
+        'Buy 2 second-hand phones only after completing all 4 inspection checks on each.'
+      ),
+      target: 2,
+      reward: roundPrice(3600 * rewardScale),
+      xpReward: 115 + tierBump * 24,
+      difficultyTag: 'Zorlu',
+      playstyleFocus: 'DETECTIVE',
+      isConditional: true,
+      conditionLabelTr: '4/4 test zorunlu',
+      conditionLabelEn: '4/4 inspection required',
+      weight: 3.0,
+    },
+  ];
+
+  // Guarantee 1 conditional quality quest + 2 weighted regular quests every day
   const chosen: QuestCandidate[] = [];
+  const chosenCond =
+    upgrades.includes('repair_bench') || day >= 2
+      ? conditionalPool[Math.floor(Math.random() * conditionalPool.length)]
+      : conditionalPool[1];
+  chosen.push(chosenCond);
+
+  const remaining = [...pool];
   while (chosen.length < 3 && remaining.length > 0) {
     const totalW = remaining.reduce((s, q) => s + q.weight, 0);
     let r = Math.random() * totalW;
@@ -1366,6 +1509,22 @@ export function generateWeeklyChallenges(
   const teaTarget = 10 + tierBump * 3;
 
   const candidates: Array<Omit<DailyQuest, 'id' | 'progress' | 'claimed'>> = [
+    {
+      kind: 'PROFIT_STREAK_HIGH_REP',
+      title: bi('Prestijli Kâr Serisi (3 Gün)', '4.5★ Prestige Profit Streak'),
+      description: bi(
+        'Dükkan itibarı 4.5★ üzerindeyken 3 gün üst üste net kârla kapanış yap.',
+        'Finish 3 consecutive days with positive net profit while shop reputation stays ≥ 4.5★.'
+      ),
+      target: 3,
+      reward: roundPrice(14500 * scale),
+      xpReward: 420 + tierBump * 80,
+      difficultyTag: 'Usta İşi',
+      playstyleFocus: 'BALANCED',
+      isConditional: true,
+      conditionLabelTr: 'İtibar ≥ 4.5★ + 3 gün üst üste kâr',
+      conditionLabelEn: 'Rep ≥ 4.5★ + 3 profitable days in a row',
+    },
     {
       kind: 'REPAIR_PHONE',
       title: bi('Haftalık Tamir Maratonu', 'Weekly Repair Marathon'),
@@ -1735,10 +1894,17 @@ export function calculatePrestige(
 export function getShowcaseCapacity(
   shopTier: ShopTier,
   upgrades: UpgradeId[],
-  showcaseUpgradeLevel = 0
+  showcaseUpgradeLevel = 0,
+  ownedIapPacks?: PermanentStorePackId[]
 ): number {
   const base = SHOP_TIERS[shopTier].showcaseSlots;
-  return base + (upgrades.includes('display_cabinet') ? 2 : 0) + showcaseUpgradeLevel * 2;
+  const workshopPackBonus = hasMasterWorkshopPack(ownedIapPacks) ? 1 : 0;
+  return (
+    base +
+    (upgrades.includes('display_cabinet') ? 2 : 0) +
+    showcaseUpgradeLevel * 2 +
+    workshopPackBonus
+  );
 }
 
 export function getEffectiveSalesTaxRate(
@@ -1833,15 +1999,24 @@ export function getMasterCraftBonusPercent(upgrades?: UpgradeId[]): number {
 
 export function getMasterTechSpecs(
   level: number,
-  upgrades: UpgradeId[]
-): { turnsPerJob: number; maxParallelJobs: number; partCostFactor: number } {
+  upgrades: UpgradeId[],
+  ownedIapPacks?: PermanentStorePackId[]
+): { turnsPerJob: number; maxParallelJobs: number; partCostFactor: number; speedBoostPct: number } {
   const clamped = Math.max(1, Math.min(10, level));
   const laserBonus = upgrades.includes('laser_backglass') ? 1 : 0;
+  const hasWorkshopPack = hasMasterWorkshopPack(ownedIapPacks);
   const baseTurns = clamped >= 8 ? 1 : clamped >= 5 ? 2 : clamped >= 2 ? 3 : 4;
-  const turnsPerJob = Math.max(1, baseTurns - laserBonus);
+  const rawTurns = Math.max(1, baseTurns - laserBonus);
+  const turnsPerJob =
+    hasWorkshopPack && rawTurns >= 2 ? Math.max(1, Math.floor(rawTurns * 0.85)) : rawTurns;
   const maxParallelJobs = clamped >= 8 ? 4 : clamped >= 5 ? 3 : clamped >= 2 ? 2 : 1;
   const partCostFactor = Math.max(0.3, Number((0.68 - clamped * 0.038).toFixed(2)));
-  return { turnsPerJob, maxParallelJobs, partCostFactor };
+  return {
+    turnsPerJob,
+    maxParallelJobs,
+    partCostFactor,
+    speedBoostPct: hasWorkshopPack ? 15 : 0,
+  };
 }
 
 export function calculateMasterDelegateCost(
@@ -1855,7 +2030,60 @@ export function calculateMasterDelegateCost(
 
 export function getDailyRent(day: number, shopTier: ShopTier): number {
   const tierBase = SHOP_TIERS[shopTier].baseRent;
-  return tierBase + Math.min(day - 1, 15) * (140 * shopTier);
+  return tierBase + Math.min(day - 1, 20) * (165 * shopTier);
+}
+
+/**
+ * Daily electricity, fiber internet & workshop power bills scaled proportionally
+ * with shop tier, day progression, installed upgrades, and active branches.
+ */
+export function getDailyUtilityBill(
+  day: number,
+  shopTier: ShopTier,
+  upgradesCount = 0,
+  branchesCount = 0
+): number {
+  const baseByTier: Record<ShopTier, number> = {
+    1: 280,
+    2: 560,
+    3: 1050,
+    4: 1850,
+    5: 2950,
+    6: 4400,
+  };
+  const base = baseByTier[shopTier] ?? 280;
+  const equipmentDraw = upgradesCount * (55 + shopTier * 20);
+  const branchDraw = branchesCount * 420;
+  const dayInflation = Math.min(Math.max(0, day - 1), 20) * (25 * shopTier);
+  return Math.round((base + equipmentDraw + branchDraw + dayInflation) / 50) * 50;
+}
+
+/**
+ * Simple emergency artisan credit ("Esnaf Kredisi") offered whenever the player runs
+ * short on cash for fixed expenses or urgent stock — always available from Tier 1.
+ */
+export function getEmergencyArtisanLoanOffer(shopTier: ShopTier): BankLoanOffer {
+  const principals: Record<ShopTier, number> = {
+    1: 12000,
+    2: 22000,
+    3: 38000,
+    4: 65000,
+    5: 110000,
+    6: 180000,
+  };
+  const principal = principals[shopTier] ?? 12000;
+  return {
+    id: `emergency_esnaf_t${shopTier}`,
+    name: bi('Acil Esnaf Kredisi', 'Emergency Artisan Loan'),
+    principal,
+    interestRate: 0.18,
+    termDays: 6,
+    minShopTier: 1,
+    description: bi(
+      'Nakit sıkıştığında kira, fatura ve acil stok için hızlı faizli esnaf desteği (6 gün vadeli).',
+      'Fast interest-bearing credit for rent, bills, and urgent inventory when cash is tight (6-day term).'
+    ),
+  };
 }
 
 export function getDailyStaffWages(staff: StaffId[]): number {
@@ -2067,6 +2295,95 @@ export function getRequiredSpareParts(defectIds: DefectId[]): Record<SparePartId
   return req;
 }
 
+export function getRepairAccidentRiskChance(opts: {
+  isQuickRepair: boolean;
+  missingPartsCount: number;
+  partQuality: PartQualityTier;
+  upgrades: UpgradeId[];
+  legacyPath?: LegacyPathId;
+}): number {
+  // Zero accident risk when required parts are in stock AND player does hands-on mini repair!
+  if (!opts.isQuickRepair && opts.missingPartsCount <= 0) return 0;
+  let risk = 0;
+  if (opts.missingPartsCount > 0) {
+    risk += 0.16 + Math.min(0.14, (opts.missingPartsCount - 1) * 0.07);
+  }
+  if (opts.isQuickRepair) {
+    risk += 0.14;
+  }
+  if (opts.partQuality === 'AFTERMARKET') risk += 0.05;
+  if (opts.partQuality === 'GENUINE_SERVICE') risk -= 0.04;
+  if (opts.upgrades.includes('micro_soldering') || opts.upgrades.includes('clean_room_lab')) {
+    risk *= 0.65;
+  }
+  if (opts.legacyPath === 'EX_APPRENTICE') {
+    risk *= 0.8;
+  }
+  return Math.max(0.05, Math.min(0.38, Number(risk.toFixed(2))));
+}
+
+export function evaluateRepairAccident(opts: {
+  isQuickRepair: boolean;
+  missingPartsCount: number;
+  partQuality: PartQualityTier;
+  upgrades: UpgradeId[];
+  legacyPath?: LegacyPathId;
+  referenceValue: number;
+  isCustomerDevice: boolean;
+}): {
+  happened: boolean;
+  riskPct: number;
+  penaltyCost: number;
+  repPenalty: number;
+  noteTr: string;
+  noteEn: string;
+} {
+  const risk = getRepairAccidentRiskChance(opts);
+  const riskPct = Math.round(risk * 100);
+  if (risk <= 0 || Math.random() >= risk) {
+    return {
+      happened: false,
+      riskPct,
+      penaltyCost: 0,
+      repPenalty: 0,
+      noteTr: '',
+      noteEn: '',
+    };
+  }
+  if (opts.isCustomerDevice) {
+    const penaltyCost = roundPrice(
+      Math.max(450, Math.min(4500, opts.referenceValue * 0.42))
+    );
+    return {
+      happened: true,
+      riskPct,
+      penaltyCost,
+      repPenalty: -0.14,
+      noteTr: opts.missingPartsCount > 0
+        ? `⚠️ Eksik stokla çıkma parça uydurulurken flex kablo yırtıldı! Müşteriye ${formatTRY(penaltyCost)} tazminat ödendi (-0.14★).`
+        : `⚠️ Acele hızlı tamirde kasa/ekran hasarı oluştu! Müşteriye ${formatTRY(penaltyCost)} tazminat ödendi (-0.14★).`,
+      noteEn: opts.missingPartsCount > 0
+        ? `⚠️ Flex cable tore while improvising without stocked spare parts! Paid ${formatTRY(penaltyCost)} customer compensation (-0.14★).`
+        : `⚠️ Rushed quick repair damaged the frame! Paid ${formatTRY(penaltyCost)} customer compensation (-0.14★).`,
+    };
+  }
+  const penaltyCost = roundPrice(
+    Math.max(400, Math.min(3500, opts.referenceValue * 0.11))
+  );
+  return {
+    happened: true,
+    riskPct,
+    penaltyCost,
+    repPenalty: -0.05,
+    noteTr: opts.missingPartsCount > 0
+      ? `⚠️ Yedek parça stoğu olmadan yapılan onarımda konnektör yandı! Ek ${formatTRY(penaltyCost)} tezgah hasar maliyeti kesildi.`
+      : `⚠️ Acele hızlı onarımda vida/flex hasarı oluştu! Ek ${formatTRY(penaltyCost)} onarım tazminatı kesildi.`,
+    noteEn: opts.missingPartsCount > 0
+      ? `⚠️ Connector burned while repairing without stocked spare parts! Extra ${formatTRY(penaltyCost)} bench damage cost deducted.`
+      : `⚠️ Rushed quick repair caused a flex/screw mishap! Extra ${formatTRY(penaltyCost)} damage cost deducted.`,
+  };
+}
+
 export function getRepairCostWithStock(
   defectIds: DefectId[],
   spareParts: Record<SparePartId, number> | undefined,
@@ -2082,6 +2399,7 @@ export function getRepairCostWithStock(
   baseCost: number;
   usedParts: Record<SparePartId, number>;
   usedStockCount: number;
+  missingStockCount: number;
   savedAmount: number;
   allCoveredByStock: boolean;
 } {
@@ -2102,6 +2420,7 @@ export function getRepairCostWithStock(
       baseCost: rawCost,
       usedParts,
       usedStockCount: 0,
+      missingStockCount: defectIds.length,
       savedAmount: 0,
       allCoveredByStock: false,
     };
@@ -2143,6 +2462,7 @@ export function getRepairCostWithStock(
     baseCost: rawCost,
     usedParts,
     usedStockCount,
+    missingStockCount: uncoveredDefects.length,
     savedAmount,
     allCoveredByStock: uncoveredDefects.length === 0 && defectIds.length > 0,
   };
@@ -3054,25 +3374,64 @@ export function evaluatePostPurchaseSurprise(
     return { updatedDevice: device, extraBenchCost: 0 };
   }
 
+  // 0. Did player buy without checking IMEI on a risky / unregistered / stolen device?
+  if (!device.inspected.imei && (device.isStolenSuspect || device.imeiStatus === 'UNREGISTERED_OVERSEAS')) {
+    const fine = device.isStolenSuspect ? 950 : 450;
+    const alert = device.isStolenSuspect
+      ? `IMEI KONTROLÜ YAPILMADI! Cihaz şüpheli/çalıntı kayıt riski taşıyor — acil kayıt/ekspertiz incelemesi -${formatTRY(fine)} tuttu!`
+      : `IMEI KONTROLÜ ATLANDI! Cihaz yurt dışı kayıtsız çıktı — hat/BTK tespiti için -${formatTRY(fine)} masraf yazıldı.`;
+    return {
+      updatedDevice: {
+        ...device,
+        surpriseNote: device.isStolenSuspect
+          ? 'IMEI atlandı → Şüpheli/çalıntı kayıt riski!'
+          : 'IMEI atlandı → Yurt dışı kayıtsız cihaz!',
+      },
+      surpriseAlert: alert,
+      extraBenchCost: fine,
+    };
+  }
+
   // 1. Did player skip inspecting categories that actually contained defects?
   const missedDefects = device.defects.filter(
     (d) => !device.inspected[DEFECT_CATALOG[d].category]
   );
   if (missedDefects.length > 0) {
     const names = missedDefects.map((d) => DEFECT_CATALOG[d].shortLabel).join(', ');
-    const alert = `Gözden kaçan kusur atölyede ortaya çıktı: ${names}! Testleri tamamlamadan aldığın için ek masraf/değer kaybı doğdu.`;
+    const benchFee = missedDefects.length * 250;
+    const alert = `Gözden kaçan gizli arıza atölyede ortaya çıktı: ${names}! Testleri tamamlamadan aldığın için -${formatTRY(benchFee)} acil kontrol masrafı ve değer kaybı doğdu.`;
     return {
       updatedDevice: {
         ...device,
-        surpriseNote: `Ekspertiz atlandı → Gizli kusur: ${names}`,
+        surpriseNote: `Ekspertiz atlandı → Gizli arıza: ${names}`,
       },
       surpriseAlert: alert,
-      extraBenchCost: 0,
+      extraBenchCost: benchFee,
     };
   }
 
+  // 1b. Extra IMEI clone / hidden hardware risk when player skips IMEI inspection entirely
+  if (!device.inspected.imei) {
+    const imeiTrapChance =
+      (archetypeId === 'hustler' ? 0.24 : 0.11) *
+      (upgrades.includes('pro_diagnostic') ? 0.5 : 1.0);
+    if (Math.random() < imeiTrapChance) {
+      const fine = 650;
+      const alert = `IMEI SORGUSU ATLANDI! Arka planda klon/uyumsuz IMEI uyarısı çıktı — yazılım doğrulama ve evrak masrafı -${formatTRY(fine)} kesildi!`;
+      return {
+        updatedDevice: {
+          ...device,
+          imeiStatus: device.imeiStatus === 'TR_REGISTERED' ? 'UNREGISTERED_OVERSEAS' : device.imeiStatus,
+          surpriseNote: 'IMEI kontrolü yapılmadı → Klon/BTK uyarısı!',
+        },
+        surpriseAlert: alert,
+        extraBenchCost: fine,
+      };
+    }
+  }
+
   // 2. Skill-rewarding post-purchase risk:
-  // Full 4/4 inspection drastically cuts surprise risk (~3-6%), whereas rushing with skipped tests raises exposure.
+  // Full 4/4 inspection drastically cuts surprise risk (~2.5-6%), whereas rushing with skipped tests raises exposure.
   const allInspected =
     device.inspected.screen &&
     device.inspected.battery &&
@@ -3081,12 +3440,12 @@ export function evaluatePostPurchaseSurprise(
 
   const baseRisk =
     archetypeId === 'hustler'
-      ? allInspected ? 0.06 : 0.28
+      ? allInspected ? 0.06 : 0.30
       : archetypeId === 'uncle'
-      ? allInspected ? 0.03 : 0.14
+      ? allInspected ? 0.03 : 0.16
       : archetypeId === 'vip'
       ? 0.015
-      : allInspected ? 0.025 : 0.12;
+      : allInspected ? 0.025 : 0.14;
   const diagFactor = upgrades.includes('pro_diagnostic') ? 0.45 : 1.0;
   const legacyFactor = legacyPath === 'EX_APPRENTICE' ? 0.65 : 1.0;
   const finalRisk = baseRisk * diagFactor * legacyFactor;
@@ -3547,16 +3906,16 @@ export function createSellerEncounter(state: ShopState): CustomerEncounter {
     (hasAppraisalScanner ? 0.75 : 1);
   const isStubbornOverpriced = !isStolenSuspect && Math.random() < stubbornChance;
   const minRatio = isStolenSuspect
-    ? 0.45 + Math.random() * 0.08
+    ? 0.48 + Math.random() * 0.08
     : isStubbornOverpriced
-    ? 0.93 + Math.random() * 0.13
+    ? 0.95 + Math.random() * 0.12
     : archetypeId === 'student'
-    ? 0.69 + Math.random() * 0.09
+    ? 0.74 + Math.random() * 0.08
     : archetypeId === 'hustler'
-    ? 0.74 + Math.random() * 0.11
-    : 0.76 + Math.random() * 0.1;
+    ? 0.79 + Math.random() * 0.1
+    : 0.8 + Math.random() * 0.09;
   const secretLimit = roundPrice(
-    Math.min(initialAsk * 0.91, Math.max(1200, realValue * minRatio))
+    Math.min(initialAsk * 0.92, Math.max(1200, realValue * minRatio))
   );
 
   const customerName = pick(arch.names);
@@ -3740,9 +4099,9 @@ export function createBuyerEncounter(
       : roundPrice(realValue * (targetDevice.isBrandNew ? 1.08 : 1.15));
 
   const prestigeIncomeMult = getPrestigeIncomeMultiplier(state);
-  const rawWillingness = roundPrice(
+  const uncappedWillingness = roundPrice(
     realValue *
-      (targetDevice.isBrandNew ? 1.05 + Math.random() * 0.11 : 1.06 + Math.random() * 0.14) *
+      (targetDevice.isBrandNew ? 1.0 + Math.random() * 0.09 : 0.98 + Math.random() * 0.11) *
       reputationBoost *
       prestigeBoost *
       prestigeIncomeMult *
@@ -3753,15 +4112,19 @@ export function createBuyerEncounter(
       gossipBudgetMult *
       vipBoost
   );
+  const maxRealisticBuyerCap = roundPrice(
+    realValue * (finalArchId === 'vip' ? 1.28 : targetDevice.isBrandNew ? 1.18 : 1.2)
+  );
+  const rawWillingness = Math.min(maxRealisticBuyerCap, uncappedWillingness);
 
   // Buyers open lower to trigger genuine heated back-and-forth haggling
   const haggleDiscount = targetDevice.isBrandNew
-    ? 0.85 + Math.random() * 0.08
-    : 0.72 + Math.random() * 0.12;
+    ? 0.83 + Math.random() * 0.08
+    : 0.7 + Math.random() * 0.11;
   const initialOffer = roundPrice(
     Math.min(
       stickerPrice,
-      Math.max(1000, Math.min(rawWillingness * 0.88, stickerPrice * haggleDiscount))
+      Math.max(1000, Math.min(rawWillingness * 0.86, stickerPrice * haggleDiscount))
     )
   );
   const cappedSecretLimit = Math.min(
@@ -5427,6 +5790,7 @@ export function advanceDayTimers(
   pendingProjects: TimedProject[];
   pendingWholesaleOrders: PendingWholesaleOrder[];
   accessories: Record<AccessoryId, AccessoryStockItem>;
+  spareParts: Record<SparePartId, number>;
   inventory: PhoneDevice[];
   soldHistory: SoldPhoneRecord[];
   onlineListings: OnlineClassifiedListing[];
@@ -5490,6 +5854,11 @@ export function advanceDayTimers(
 
   // Advance pending wholesale cargo orders
   const accessories = { ...state.accessories };
+  const spareParts: Record<SparePartId, number> = {
+    screen: state.spareParts?.screen ?? 0,
+    battery: state.spareParts?.battery ?? 0,
+    board_kit: state.spareParts?.board_kit ?? 0,
+  };
   const inventory = [...state.inventory];
   const remainingOrders: PendingWholesaleOrder[] = [];
   const arrivedSpecIds: string[] = [];
@@ -5510,6 +5879,9 @@ export function advanceDayTimers(
         };
       }
       notifications.push(`Toptan kargo ulaştı: ${ord.label} raflara dizildi!`);
+    } else if (ord.kind === 'SPARE_PART' && ord.sparePartId && ord.quantity) {
+      spareParts[ord.sparePartId] = (spareParts[ord.sparePartId] ?? 0) + ord.quantity;
+      notifications.push(`Yedek parça kargosu geldi: ${ord.label} atölye dolabına eklendi!`);
     } else if (ord.kind === 'PHONE' && ord.specId) {
       const spec = PHONE_CATALOG.find((p) => p.id === ord.specId);
       if (spec) {
@@ -5721,6 +6093,7 @@ export function advanceDayTimers(
     pendingProjects: remainingProjects,
     pendingWholesaleOrders: remainingOrders,
     accessories,
+    spareParts,
     inventory: survivingInventory,
     soldHistory: nextSoldHistory,
     onlineListings: arrivedCodListings,
@@ -5979,7 +6352,9 @@ export function simulateEndOfDayAccessorySales(state: ShopState): {
 export function createEmptyDayStats(
   day: number,
   shopTier: ShopTier,
-  staff: StaffId[]
+  staff: StaffId[],
+  upgradesCount = 0,
+  branchesCount = 0
 ): DayFinancials {
   return {
     day,
@@ -5995,7 +6370,9 @@ export function createEmptyDayStats(
     branchIncome: 0,
     questRewards: 0,
     rentCost: getDailyRent(day, shopTier),
+    utilityBillsCost: getDailyUtilityBill(day, shopTier, upgradesCount, branchesCount),
     staffWages: getDailyStaffWages(staff),
+    repairAccidentCost: 0,
     posCommission: 0,
     loanPayments: 0,
     taxPaid: 0,
@@ -6022,7 +6399,9 @@ export function buildDayHistoryEntry(
     stats.wholesaleSpend +
     stats.repairSpend +
     stats.rentCost +
+    (stats.utilityBillsCost ?? 0) +
     stats.staffWages +
+    (stats.repairAccidentCost ?? 0) +
     (stats.posCommission ?? 0) +
     (stats.loanPayments ?? 0) +
     (stats.taxPaid ?? 0) +
@@ -6442,6 +6821,14 @@ export function createInitialShopState(): ShopState {
     pendingInstallments: [],
     installmentHistory: [],
     lastMorningInstallmentCollected: 0,
+    dailyWholesalePriceMult: 1,
+    dailySparePartPriceMult: 1,
+    dailyWholesaleStock: generateDailyWholesaleStock(1),
+    fastCargoTickets: 0,
+    consecutiveProfitHighRepDays: 0,
+    cleanRepairStreakToday: 0,
+    ownedIapPacks: getOwnedPermanentPacks(),
+    vipStoreThemeEnabled: isPermanentPackOwned('pack_patron_vip'),
   };
 
   baseState.dailyQueue = generateDailyQueue(baseState);
@@ -6611,10 +6998,16 @@ export function evaluatePlayerOffer(
   }
 
   if (tone === 'friendly') {
-    moodDelta += legacyPath === 'SOCIAL_HUSTLER' ? 8 : 6;
-    reasonParts.push(
-      legacyPath === 'SOCIAL_HUSTLER' ? 'Esnaf İletişimi (+8)' : 'Esnaf İletişimi (+6)'
-    );
+    const friendlyGain =
+      encounter.archetypeId === 'hustler'
+        ? 1
+        : encounter.archetypeId === 'vip'
+        ? 3
+        : legacyPath === 'SOCIAL_HUSTLER'
+        ? 6
+        : 4;
+    moodDelta += friendlyGain;
+    reasonParts.push(`Esnaf İletişimi (+${friendlyGain})`);
   } else if (tone === 'analytical') {
     const allInspected = inspectedCount >= 4;
     const hasEvidence =
@@ -6622,14 +7015,26 @@ export function evaluatePlayerOffer(
       encounter.device.isBrandNew ||
       (encounter.type === 'BUYER' && encounter.device.defects.length === 0) ||
       (allInspected && encounter.device.defects.length === 0);
-    const bonus = hasEvidence ? 5 : 1;
+    const bonus = hasEvidence
+      ? encounter.archetypeId === 'hustler' || encounter.archetypeId === 'vip'
+        ? 6
+        : 4
+      : 0;
     moodDelta += bonus;
-    reasonParts.push(hasEvidence ? 'Analitik Veri (+5)' : 'Analitik (+1)');
+    reasonParts.push(hasEvidence ? `Analitik Veri (+${bonus})` : 'Kanıtsız Analitik (0)');
   } else {
-    const firmPenalty =
-      encounter.archetypeId === 'uncle' || encounter.archetypeId === 'vip' ? -12 : -8;
-    moodDelta += firmPenalty;
-    reasonParts.push(`Sert Üslup (${firmPenalty})`);
+    const firmDelta =
+      encounter.archetypeId === 'hustler'
+        ? 3
+        : encounter.archetypeId === 'uncle' || encounter.archetypeId === 'vip'
+        ? -15
+        : encounter.archetypeId === 'student'
+        ? -12
+        : -9;
+    moodDelta += firmDelta;
+    reasonParts.push(
+      firmDelta >= 0 ? `Net Pazarlık (+${firmDelta})` : `Sert Üslup (${firmDelta})`
+    );
   }
 
   const clampMood = (val: number) => Math.max(0, Math.min(100, Math.round(val)));
@@ -6673,36 +7078,43 @@ export function evaluatePlayerOffer(
       (encounter.secretLimit - playerOffer) / Math.max(1, encounter.secretLimit)
     );
     const marketOfferRatio = playerOffer / Math.max(1, fairMarketVal);
-    const isMarketLowball = marketOfferRatio < 0.68;
+    const isMarketLowball = marketOfferRatio < 0.74;
+    const isStubbornRepeat =
+      typeof encounter.lastPlayerOffer === 'number' &&
+      encounter.lastPlayerOffer > 0 &&
+      playerOffer <= encounter.lastPlayerOffer;
 
     const offerMoodShift =
-      isMarketLowball
-        ? -16
-        : underLimitRatio > 0.2
-        ? -13
-        : underLimitRatio > 0.08
-        ? -7
+      (isMarketLowball
+        ? -18
+        : underLimitRatio > 0.18
+        ? -14
+        : underLimitRatio > 0.07
+        ? -8
         : playerOffer >= encounter.secretLimit
-        ? 4
-        : -3;
+        ? 3
+        : -4) + (isStubbornRepeat ? -10 : 0);
 
     if (isMarketLowball) {
-      reasonParts.push('Piyasa Altı Ölü Teklif (-16)');
+      reasonParts.push('Piyasa Altı Ölü Teklif (-18)');
+    }
+    if (isStubbornRepeat) {
+      reasonParts.push('Aynı Fiyatta Diretme (-10)');
     }
 
     const nextMoodScore = clampMood(encounter.moodScore + moodDelta + offerMoodShift);
     const nextMood = deriveMoodFromScore(nextMoodScore);
     const moodReason = reasonParts.join(' · ');
 
-    // Mood-driven resistance: grumpy seller stiffens their floor (+6%); happy seller softens slightly (-4%)
+    // Mood-driven resistance: grumpy seller stiffens their floor (+8%); happy seller softens slightly (-2%)
     const moodFlex =
-      nextMoodScore >= 78
-        ? 0.96
-        : nextMoodScore >= 60
-        ? 0.99
-        : nextMoodScore <= 30
-        ? 1.06
-        : 1.02;
+      nextMoodScore >= 82
+        ? 0.98
+        : nextMoodScore >= 62
+        ? 1.0
+        : nextMoodScore <= 32
+        ? 1.08
+        : 1.03;
     const effectiveLimit = roundPrice(encounter.secretLimit * moodFlex);
 
     const playerLine =
@@ -6715,8 +7127,9 @@ export function evaluatePlayerOffer(
     const nextHeat = Math.min(
       100,
       (encounter.negotiationHeat ?? 15) +
-        (tone === 'firm' ? 22 : tone === 'analytical' ? 15 : 12) +
-        (isMarketLowball ? 20 : underLimitRatio > 0.12 ? 14 : 8)
+        (tone === 'firm' ? 22 : tone === 'analytical' ? 15 : 13) +
+        (isMarketLowball ? 22 : underLimitRatio > 0.1 ? 15 : 9) +
+        (isStubbornRepeat ? 14 : 0)
     );
 
     // RESISTANT MULTI-ROUND SELLER CLOSING RULE:
@@ -6725,9 +7138,10 @@ export function evaluatePlayerOffer(
     const metRoundRequirement = nextRounds >= minRoundsToClose;
     const canCloseThisRound =
       playerOffer >= effectiveLimit &&
+      !isStubbornRepeat &&
       (almostAsking ||
         (metRoundRequirement &&
-          (nextMoodScore >= 36 || playerOffer >= effectiveLimit * 1.03)));
+          (nextMoodScore >= 40 || playerOffer >= effectiveLimit * 1.04)));
 
     if (canCloseThisRound) {
       const closedMood = clampMood(nextMoodScore + 14);
@@ -6758,18 +7172,21 @@ export function evaluatePlayerOffer(
     }
 
     const tonePatienceMult =
-      tone === 'friendly' ? 0.78 : tone === 'analytical' ? 0.88 : 1.24;
-    const moodPatienceMult = nextMoodScore <= 32 ? 1.25 : nextMoodScore >= 72 ? 0.82 : 1.0;
+      tone === 'friendly' ? 0.84 : tone === 'analytical' ? 0.9 : 1.28;
+    const moodPatienceMult = nextMoodScore <= 35 ? 1.3 : nextMoodScore >= 76 ? 0.88 : 1.05;
+    const highHeatPenalty = nextHeat >= 85 ? 7 : 0;
     const rawLoss =
-      (9 +
-        underLimitRatio * (46 + (1 - arch.bluffTolerance) * 26) +
-        (isMarketLowball ? 10 : 0)) *
+      (12 +
+        underLimitRatio * (54 + (1 - arch.bluffTolerance) * 28) +
+        (isMarketLowball ? 12 : 0) +
+        (isStubbornRepeat ? 12 : 0)) *
         tonePatienceMult *
         moodPatienceMult +
-      pacePatiencePenalty;
+      pacePatiencePenalty +
+      highHeatPenalty;
     const patienceLoss = Math.max(
-      5,
-      Math.round(playerOffer >= effectiveLimit ? rawLoss * 0.36 : rawLoss)
+      7,
+      Math.round(playerOffer >= effectiveLimit && !isStubbornRepeat ? rawLoss * 0.45 : rawLoss)
     );
     const nextPatience = Math.max(0, encounter.patience - patienceLoss);
 
@@ -6806,10 +7223,16 @@ export function evaluatePlayerOffer(
 
     // Gritty, mood-dependent concession step: angry/stubborn sellers barely budge; Koz-softened or happy sellers step down faster
     const moodConcessionMult =
-      nextMoodScore >= 75 ? 1.18 : nextMoodScore <= 34 ? 0.55 : 0.92;
+      nextMoodScore >= 78 ? 1.1 : nextMoodScore <= 35 ? 0.45 : 0.85;
     const leverageConcessionBoost = encounter.usedLeverageDefects.length > 0 ? 1.15 : 1.0;
     const concessionFactor =
-      (tone === 'analytical' ? 0.36 : tone === 'firm' ? 0.34 : 0.31) *
+      (isStubbornRepeat
+        ? 0.08
+        : tone === 'analytical'
+        ? 0.28
+        : tone === 'firm'
+        ? 0.25
+        : 0.23) *
       moodConcessionMult *
       leverageConcessionBoost;
 
@@ -6817,7 +7240,7 @@ export function evaluatePlayerOffer(
     const sparringBuffer = nextRounds < minRoundsToClose ? 500 : 250;
     const targetFloor = Math.max(effectiveLimit, playerOffer + sparringBuffer);
     const rawDrop = (encounter.customerPrice - targetFloor) * concessionFactor;
-    const minDrop = nextMoodScore <= 30 ? 0 : 250;
+    const minDrop = isStubbornRepeat || nextMoodScore <= 34 ? 0 : 250;
     const dropStep = Math.max(minDrop, rawDrop);
     const nextAsk = roundPrice(
       Math.max(
@@ -6828,7 +7251,9 @@ export function evaluatePlayerOffer(
 
     const isAtFinalFloor = nextAsk <= effectiveLimit * 1.03 && nextRounds >= 2;
     let reaction: string;
-    if (isMarketLowball) {
+    if (isStubbornRepeat) {
+      reaction = `Usta aynı rakamda diretip durma, sen adım atmazsan ben de inmem! En son ${formatTRY(nextAsk)} diyorum!`;
+    } else if (isMarketLowball) {
       reaction = `Usta piyasa değerinin çok altında ölü fiyat çektin! Bu telefonun ederi belli, ${formatTRY(nextAsk)} aşağısına hayatta bırakmam!`;
     } else if (playerOffer >= effectiveLimit && nextRounds < minRoundsToClose) {
       reaction =
@@ -6933,40 +7358,47 @@ export function evaluatePlayerOffer(
       encounter.type === 'BUYER'
         ? clampedOffer / Math.max(1, fairMarketVal)
         : 1.0;
-    const isOverpricedVsMarket = encounter.type === 'BUYER' && overMarketRatio > 1.24;
+    const isOverpricedVsMarket = encounter.type === 'BUYER' && overMarketRatio > 1.15;
+    const isStubbornRepeat =
+      typeof encounter.lastPlayerOffer === 'number' &&
+      encounter.lastPlayerOffer > 0 &&
+      clampedOffer >= encounter.lastPlayerOffer;
 
     const offerMoodShift =
-      isStingyDrop
-        ? -10
+      (isStingyDrop
+        ? -12
         : isOverpricedVsMarket
-        ? -14
+        ? -16
         : clampedOffer <= encounter.secretLimit
-        ? 4
-        : isHoldingSticker && overLimitRatio > 0.08
-        ? -13
-        : overLimitRatio > 0.14
-        ? -14
-        : -6;
+        ? 3
+        : isHoldingSticker && overLimitRatio > 0.06
+        ? -15
+        : overLimitRatio > 0.12
+        ? -15
+        : -7) + (isStubbornRepeat ? -10 : 0);
 
     if (isOverpricedVsMarket) {
-      reasonParts.push('Piyasa Üstü Etiket (-14)');
+      reasonParts.push('Piyasa Üstü Etiket (-16)');
+    }
+    if (isStubbornRepeat) {
+      reasonParts.push('Fiyatta Diretme (-10)');
     }
 
     const nextMoodScore = clampMood(encounter.moodScore + moodDelta + offerMoodShift);
     const nextMood = deriveMoodFromScore(nextMoodScore);
     const moodReason = isStingyDrop
-      ? `${reasonParts.join(' · ')} · Sembolik İndirim (-10)`
+      ? `${reasonParts.join(' · ')} · Sembolik İndirim (-12)`
       : reasonParts.join(' · ');
 
-    // Mood-based stretch: happy buyer stretches +4%; annoyed buyer shrinks -5%
+    // Mood-based stretch: happy buyer stretches only +2%; annoyed buyer shrinks -7%
     const moodStretch =
-      nextMoodScore >= 78
-        ? 1.04
-        : nextMoodScore >= 60
-        ? 1.01
-        : nextMoodScore <= 32
-        ? 0.95
-        : 0.99;
+      nextMoodScore >= 82
+        ? 1.02
+        : nextMoodScore >= 62
+        ? 1.0
+        : nextMoodScore <= 34
+        ? 0.93
+        : 0.98;
     const effectiveLimit = Math.min(
       encounter.device.askingPrice,
       roundPrice(encounter.secretLimit * moodStretch)
@@ -6976,7 +7408,8 @@ export function evaluatePlayerOffer(
       100,
       (encounter.negotiationHeat ?? 15) +
         (isStingyDrop || isOverpricedVsMarket ? 24 : tone === 'firm' ? 22 : 14) +
-        (overLimitRatio > 0.1 ? 15 : 8)
+        (overLimitRatio > 0.09 ? 16 : 9) +
+        (isStubbornRepeat ? 14 : 0)
     );
 
     const playerLine =
@@ -7000,9 +7433,10 @@ export function evaluatePlayerOffer(
     const canCloseThisRound =
       clampedOffer <= effectiveLimit &&
       !isStingyDrop &&
+      !isStubbornRepeat &&
       (isVeryCloseToBuyerBid ||
         (metRoundRequirement &&
-          (nextMoodScore >= 36 || clampedOffer <= effectiveLimit * 0.97)));
+          (nextMoodScore >= 40 || clampedOffer <= effectiveLimit * 0.96)));
 
     if (canCloseThisRound) {
       const closedMood = clampMood(nextMoodScore + 14);
@@ -7033,19 +7467,26 @@ export function evaluatePlayerOffer(
     }
 
     const tonePatienceMult =
-      tone === 'friendly' ? 0.78 : tone === 'analytical' ? 0.88 : 1.24;
-    const moodPatienceMult = nextMoodScore <= 32 ? 1.25 : nextMoodScore >= 72 ? 0.82 : 1.0;
+      tone === 'friendly' ? 0.84 : tone === 'analytical' ? 0.9 : 1.28;
+    const moodPatienceMult = nextMoodScore <= 35 ? 1.3 : nextMoodScore >= 76 ? 0.88 : 1.05;
+    const highHeatPenalty = nextHeat >= 85 ? 7 : 0;
     const rawLoss =
-      (10 +
-        overLimitRatio * (48 + (1 - arch.bluffTolerance) * 24) +
-        (isStingyDrop ? 9 : 0) +
-        (isOverpricedVsMarket ? 8 : 0)) *
+      (13 +
+        overLimitRatio * (56 + (1 - arch.bluffTolerance) * 26) +
+        (isStingyDrop ? 11 : 0) +
+        (isOverpricedVsMarket ? 10 : 0) +
+        (isStubbornRepeat ? 12 : 0)) *
         tonePatienceMult *
         moodPatienceMult +
-      pacePatiencePenalty;
+      pacePatiencePenalty +
+      highHeatPenalty;
     const patienceLoss = Math.max(
-      5,
-      Math.round(clampedOffer <= effectiveLimit && !isStingyDrop ? rawLoss * 0.38 : rawLoss)
+      7,
+      Math.round(
+        clampedOffer <= effectiveLimit && !isStingyDrop && !isStubbornRepeat
+          ? rawLoss * 0.45
+          : rawLoss
+      )
     );
     const nextPatience = Math.max(0, encounter.patience - patienceLoss);
 
@@ -7081,19 +7522,19 @@ export function evaluatePlayerOffer(
     }
 
     const moodConcessionMult =
-      nextMoodScore >= 75 ? 1.18 : nextMoodScore <= 34 ? 0.55 : 0.92;
+      nextMoodScore >= 78 ? 1.1 : nextMoodScore <= 35 ? 0.45 : 0.85;
     const concessionFactor =
-      (isStingyDrop
-        ? 0.18
+      (isStingyDrop || isStubbornRepeat
+        ? 0.1
         : tone === 'analytical'
-        ? 0.38
+        ? 0.29
         : tone === 'firm'
-        ? 0.36
-        : 0.33) * moodConcessionMult;
+        ? 0.26
+        : 0.24) * moodConcessionMult;
     const sparringBuffer = nextRounds < minRoundsToClose ? 500 : 250;
     const targetCeiling = Math.min(effectiveLimit, clampedOffer - sparringBuffer);
     const bumpStep = Math.max(
-      isStingyDrop || nextMoodScore <= 30 ? 0 : 250,
+      isStingyDrop || isStubbornRepeat || nextMoodScore <= 34 ? 0 : 250,
       (targetCeiling - encounter.customerPrice) * concessionFactor
     );
     const nextOffer = roundPrice(
@@ -7105,7 +7546,9 @@ export function evaluatePlayerOffer(
 
     const isAtFinalCeiling = nextOffer >= effectiveLimit * 0.97 && nextRounds >= 2;
     let reaction: string;
-    if (isStingyDrop) {
+    if (isStubbornRepeat) {
+      reaction = `Hiç esnemiyorsun usta, aynı rakamı söyleyip duruyorsun! Ben ${formatTRY(nextOffer)} üstüne çıkmam, ya in ya kalkayım!`;
+    } else if (isStingyDrop) {
       reaction = `Usta ${formatTRY(discountFromSticker)} indirip buna pazarlık mı diyorsun?! Ciddi bir esnaf indirimi yap yoksa ben ${formatTRY(nextOffer)} üstüne çıkmam!`;
     } else if (isOverpricedVsMarket) {
       reaction = `Usta bu modelin piyasa fiyatı internette ortada, etiketin çok yüksek! Ben en fazla ${formatTRY(nextOffer)} çıkarabilirim.`;
@@ -7187,6 +7630,38 @@ function getSellerTacticFloor(encounter: CustomerEncounter): number {
   return 1000;
 }
 
+/** Count persuasion tactics already used in this encounter to enforce diminishing returns & anti-spam suspicion */
+function getUsedTacticsCount(encounter: CustomerEncounter): number {
+  return (
+    (encounter.teaServed ? 1 : 0) +
+    (encounter.legacyDialogueUsed ? 1 : 0) +
+    (encounter.bluffUsed || encounter.honestPitchUsed ? 1 : 0)
+  );
+}
+
+/** Diminishing returns multiplier when chaining multiple persuasion buttons (1st: 1.0x, 2nd: 0.52x, 3rd: 0.25x) */
+function getTacticStackScale(usedCount: number): number {
+  if (usedCount <= 0) return 1.0;
+  if (usedCount === 1) return 0.52;
+  return 0.25;
+}
+
+/** Hard limit anchor so persuasion tactics alone can NEVER collapse a seller's floor or inflate a buyer's budget to full sticker */
+function getTacticSellerLimitAnchor(encounter: CustomerEncounter): number {
+  const baseAnchor = roundPrice(encounter.initialCustomerPrice * 0.74);
+  return Math.min(encounter.secretLimit, Math.max(1000, baseAnchor));
+}
+
+function getTacticBuyerLimitAnchor(encounter: CustomerEncounter): number {
+  const baseCeiling = roundPrice(
+    encounter.initialCustomerPrice * (encounter.posAccepted ? 1.32 : 1.14)
+  );
+  return Math.min(
+    encounter.device.askingPrice,
+    Math.max(encounter.secretLimit, baseCeiling)
+  );
+}
+
 export function applyTeaTactic(
   encounter: CustomerEncounter,
   upgrades: UpgradeId[],
@@ -7196,10 +7671,57 @@ export function applyTeaTactic(
   const arch = CUSTOMER_ARCHETYPES[encounter.archetypeId];
   const hasSamovar = upgrades.includes('tea_samovar');
   const hasApprentice = staff.includes('apprentice');
-  const patienceGain =
-    arch.teaBonusPatience + (hasSamovar ? 16 : 0) + (hasApprentice ? 10 : 0);
-  const soften = arch.teaPriceSoften + (hasSamovar ? 0.04 : 0);
-  const moodBoost = hasSamovar ? 22 : 15;
+  const usedCount = getUsedTacticsCount(encounter);
+  const stackScale = getTacticStackScale(usedCount);
+  const currentHeat = encounter.negotiationHeat ?? 15;
+
+  // High tension / angry customer or spamming 3rd tactic can cause customer to wave off the tea!
+  const refuseChance =
+    (encounter.moodScore <= 30 ? 0.55 : 0) +
+    (currentHeat >= 60 ? 0.25 : 0) +
+    (usedCount >= 2 ? 0.35 : 0) -
+    (encounter.archetypeId === 'uncle' ? 0.2 : 0) -
+    (hasSamovar ? 0.1 : 0);
+
+  if (refuseChance > 0 && Math.random() < Math.min(0.8, refuseChance)) {
+    const nextMoodScore = Math.max(8, encounter.moodScore - 8);
+    const nextPatience = Math.max(6, encounter.patience - 8);
+    return {
+      ...encounter,
+      teaServed: true,
+      patience: nextPatience,
+      moodScore: nextMoodScore,
+      mood: deriveMoodFromScore(nextMoodScore),
+      negotiationHeat: Math.min(100, currentHeat + 12),
+      lastMoodReason: 'Çayı Geri Çevirdi (-8)',
+      messages: [
+        ...encounter.messages,
+        {
+          id: makeId('msg'),
+          speaker: 'player',
+          text: 'Gel bir çayımı iç, biraz soluklanalım öyle konuşalım.',
+        },
+        {
+          id: makeId('msg'),
+          speaker: 'customer',
+          text:
+            usedCount >= 2
+              ? `Önce o kadar dil döktün şimdi de çay mı ikram ediyorsun usta? Beni oyalama, net rakamını söyle!`
+              : `Sağ ol usta çayın kalsın, şuradan fiyat konuşup kalkalım!`,
+          tone: 'warning',
+        },
+      ],
+    };
+  }
+
+  // Tea is primarily a patience & mood stabilizer with a modest price soften (not a huge discount button)
+  const patienceGain = Math.round(
+    (arch.teaBonusPatience * 0.65 + (hasSamovar ? 10 : 0) + (hasApprentice ? 6 : 0)) *
+      (usedCount >= 2 ? 0.5 : 1)
+  );
+  const soften =
+    (arch.teaPriceSoften * 0.45 + (hasSamovar ? 0.015 : 0)) * stackScale;
+  const moodBoost = Math.round((hasSamovar ? 14 : 10) * (usedCount >= 2 ? 0.5 : 1));
   const nextMoodScore = Math.min(100, encounter.moodScore + moodBoost);
 
   let nextPrice = encounter.customerPrice;
@@ -7207,26 +7729,27 @@ export function applyTeaTactic(
 
   if (encounter.type === 'SELLER') {
     const floor = getSellerTacticFloor(encounter);
+    const limitAnchor = getTacticSellerLimitAnchor(encounter);
     nextPrice = Math.min(
       encounter.customerPrice,
       Math.max(floor, roundPrice(encounter.customerPrice * (1 - soften)))
     );
     nextLimit = roundPrice(
-      Math.max(900, Math.min(nextPrice, encounter.secretLimit * (1 - soften * 0.7)))
+      Math.max(
+        limitAnchor,
+        Math.min(nextPrice, encounter.secretLimit * (1 - soften * 0.38))
+      )
     );
   } else {
     const cap = getBuyerOrTradeCap(encounter);
+    const limitAnchor = getTacticBuyerLimitAnchor(encounter);
     nextPrice = Math.max(
       encounter.customerPrice,
       Math.min(cap, roundPrice(encounter.customerPrice * (1 + soften)))
     );
-    const limitCap =
-      encounter.type === 'TRADE_IN'
-        ? Math.max(cap, encounter.device.askingPrice - 500)
-        : encounter.device.askingPrice;
     nextLimit = Math.min(
-      limitCap,
-      Math.max(nextPrice, roundPrice(encounter.secretLimit * (1 + soften * 0.85)))
+      limitAnchor,
+      Math.max(nextPrice, roundPrice(encounter.secretLimit * (1 + soften * 0.4)))
     );
   }
 
@@ -7238,6 +7761,7 @@ export function applyTeaTactic(
     secretLimit: nextLimit,
     moodScore: nextMoodScore,
     mood: deriveMoodFromScore(nextMoodScore),
+    negotiationHeat: Math.min(100, currentHeat + (usedCount >= 1 ? 8 : 2)),
     lastMoodReason: hasSamovar ? `Semaver Çayı (+${moodBoost})` : `Çay İkramı (+${moodBoost})`,
     messages: [
       ...encounter.messages,
@@ -7261,97 +7785,219 @@ export function applyTeaTactic(
 export function applyLegacyDialogueTactic(
   encounter: CustomerEncounter,
   legacyPath: LegacyPathId
-): { updatedEncounter: CustomerEncounter; reputationDelta: number } {
+): { updatedEncounter: CustomerEncounter; reputationDelta: number; succeeded: boolean } {
   if (encounter.legacyDialogueUsed || encounter.outcome !== 'ACTIVE') {
-    return { updatedEncounter: encounter, reputationDelta: 0 };
+    return { updatedEncounter: encounter, reputationDelta: 0, succeeded: false };
   }
 
   const info = LEGACY_PATHS[legacyPath];
+  const usedCount = getUsedTacticsCount(encounter);
+  const stackScale = getTacticStackScale(usedCount);
+  const currentHeat = encounter.negotiationHeat ?? 15;
+  const archId = encounter.archetypeId;
+
+  // Archetype-matched persuasion probability (NO LONGER 100% auto-win!)
+  let baseChance = 0.56;
+  if (legacyPath === 'EX_APPRENTICE') {
+    baseChance =
+      archId === 'influencer' || archId === 'vip'
+        ? 0.72
+        : archId === 'student'
+        ? 0.64
+        : 0.46; // uncle & hustler are skeptical of tech jargon
+  } else if (legacyPath === 'BORN_MERCHANT') {
+    baseChance =
+      archId === 'hustler' || archId === 'uncle'
+        ? 0.68
+        : archId === 'vip'
+        ? 0.54
+        : 0.48;
+  } else {
+    // SOCIAL_HUSTLER
+    baseChance =
+      archId === 'student' || archId === 'uncle'
+        ? 0.72
+        : archId === 'influencer'
+        ? 0.58
+        : 0.44; // hustler & vip don't fall easily for sweet talk
+  }
+
+  const finalChance = Math.max(
+    0.16,
+    Math.min(
+      0.8,
+      baseChance -
+        usedCount * 0.18 -
+        (currentHeat >= 50 ? 0.12 : 0) -
+        (encounter.moodScore <= 38 ? 0.12 : 0)
+    )
+  );
+  const succeeded = Math.random() < finalChance;
+
   let nextPrice = encounter.customerPrice;
   let nextLimit = encounter.secretLimit;
   let nextMoodScore = encounter.moodScore;
   let nextPatience = encounter.patience;
   let playerText = '';
   let customerText = '';
-  let repDelta = 0.04;
+  let repDelta = 0.03;
   const buyerCap = getBuyerOrTradeCap(encounter);
   const sellerFloor = getSellerTacticFloor(encounter);
 
   if (legacyPath === 'EX_APPRENTICE') {
-    nextMoodScore = Math.min(100, encounter.moodScore + 12);
-    nextPatience = Math.min(100, encounter.patience + 8);
+    playerText =
+      encounter.type === 'SELLER'
+        ? 'Beş yıl Cemal Usta’nın yanında anakart söktüm kardeşim; bu kasanın iç kondisyonunu ve ileride çıkacak masrafı ezbere biliyorum. Hakkı olan rakama inelim.'
+        : 'Beş yıllık atölye tecrübemle bu cihazın her vidasını, batarya döngüsünü ve entegresini kontrol ettim. Arızasız, arkasında durduğum makine bu!';
+  } else if (legacyPath === 'BORN_MERCHANT') {
+    playerText =
+      encounter.type === 'SELLER'
+        ? 'Tahtakale’de sabah toptan listesine baktım, bu serinin nakit dönüş hızı belli. Bekletmeden peşin sayıyorum, ticaret dönsün!'
+        : 'Pasajın tüm vitrinlerini gezsen bu temizlikte bu fiyata bulamazsın. Toptan ağım sayesinde maliyeti düşük tuttum, kaçırırsan yarına kalmaz!';
+  } else {
+    playerText =
+      encounter.type === 'SELLER'
+        ? 'Burası senin de dükkanın sayılır, tek seferlik alışveriş yapmıyoruz! Bir dahaki gelişinde de kapımız açık, gel tatlıya bağlayalım.'
+        : 'Benden telefon alan herkes mahalle dostumdur; kurulumunu, veri aktarımını ben yaparım, en ufak sorunda kapım sonuna kadar açık!';
+  }
+
+  if (!succeeded) {
+    const spamBackfire = usedCount >= 2;
+    const patienceHit = spamBackfire ? 20 : 12;
+    const moodHit = spamBackfire ? 20 : 12;
+    nextPatience = Math.max(0, encounter.patience - patienceHit);
+    nextMoodScore = Math.max(0, encounter.moodScore - moodHit);
+    const walkedOut = nextPatience <= 0 || nextMoodScore <= 6;
+
+    // Spamming a 3rd tactic backfires directly on the customer's price!
+    if (spamBackfire && !walkedOut) {
+      if (encounter.type === 'SELLER') {
+        nextPrice = Math.min(
+          encounter.initialCustomerPrice,
+          roundPrice(encounter.customerPrice * 1.025)
+        );
+      } else {
+        nextPrice = Math.max(1000, roundPrice(encounter.customerPrice * 0.975));
+      }
+    }
+
+    customerText = walkedOut
+      ? pick(WALKOUT_LINES[encounter.archetypeId])
+      : spamBackfire
+      ? `Usta çay, taktik, süslü laf derken beni iyice baskıya aldın! Bu kadar zorlama, fiyatım ${formatTRY(nextPrice)}!`
+      : `Güzel konuşuyorsun usta ama lafla karın doymuyor; ben piyasanın farkındayım, ${formatTRY(nextPrice)} kararım değişmez!`;
+
+    return {
+      updatedEncounter: {
+        ...encounter,
+        legacyDialogueUsed: true,
+        customerPrice: nextPrice,
+        patience: nextPatience,
+        moodScore: nextMoodScore,
+        negotiationHeat: Math.min(100, currentHeat + (spamBackfire ? 24 : 16)),
+        outcome: walkedOut ? 'WALKED_OUT' : 'ACTIVE',
+        mood: walkedOut ? 'angry' : deriveMoodFromScore(nextMoodScore),
+        lastMoodReason: spamBackfire
+          ? 'Taktik Baskısı Geri Tepti (-20)'
+          : `${info.dialogueName} Etkilemedi (-12)`,
+        messages: [
+          ...encounter.messages,
+          { id: makeId('msg'), speaker: 'player', text: playerText },
+          {
+            id: makeId('msg'),
+            speaker: 'customer',
+            text: customerText,
+            tone: walkedOut || spamBackfire ? 'danger' : 'warning',
+          },
+        ],
+      },
+      reputationDelta: walkedOut ? -0.08 : -0.02,
+      succeeded: false,
+    };
+  }
+
+  // Succeeded: modest, realistic concession scaled by stackScale and anchored to realistic limits
+  if (legacyPath === 'EX_APPRENTICE') {
+    nextMoodScore = Math.min(100, encounter.moodScore + Math.round(9 * stackScale));
+    nextPatience = Math.min(100, encounter.patience + Math.round(6 * stackScale));
+    const shift = 0.04 * stackScale;
+    const limitShift = 0.026 * stackScale;
     if (encounter.type === 'SELLER') {
+      const limitAnchor = getTacticSellerLimitAnchor(encounter);
       nextPrice = Math.min(
         encounter.customerPrice,
-        Math.max(sellerFloor, roundPrice(encounter.customerPrice * 0.93))
+        Math.max(sellerFloor, roundPrice(encounter.customerPrice * (1 - shift)))
       );
-      nextLimit = roundPrice(Math.max(900, encounter.secretLimit * 0.94));
-      playerText =
-        'Beş yıl Cemal Usta’nın yanında anakart söktüm kardeşim; bu kasanın iç kondisyonunu ve ileride çıkacak masrafı ezbere biliyorum. Hakkı olan rakama inelim.';
-      customerText = `Vay be, gerçekten işin mutfağından geliyorsun usta! Bilgiye saygım var, fiyatı ${formatTRY(nextPrice)} çekiyorum.`;
+      nextLimit = roundPrice(
+        Math.max(limitAnchor, Math.min(nextPrice, encounter.secretLimit * (1 - limitShift)))
+      );
+      customerText = `İşin mutfağından geldiğin belli usta, hakkını yemeyeyim. Fiyatı biraz kırıp ${formatTRY(nextPrice)} yapıyorum.`;
     } else {
+      const limitAnchor = getTacticBuyerLimitAnchor(encounter);
       nextPrice = Math.max(
         encounter.customerPrice,
-        Math.min(buyerCap, roundPrice(encounter.customerPrice * 1.07))
+        Math.min(buyerCap, roundPrice(encounter.customerPrice * (1 + shift)))
       );
       nextLimit = Math.min(
-        encounter.device.askingPrice,
-        Math.max(nextPrice, roundPrice(encounter.secretLimit * 1.07))
+        limitAnchor,
+        Math.max(nextPrice, roundPrice(encounter.secretLimit * (1 + limitShift)))
       );
-      playerText =
-        'Beş yıllık atölye tecrübemle bu cihazın her vidasını, batarya döngüsünü ve entegresini kontrol ettim. Arızasız, arkasında durduğum makine bu!';
-      customerText = `İşte gerçek teknik usta farkı! Bu kadar emin konuşunca içim rahatladı, ${formatTRY(nextPrice)} çıkarabilirim.`;
+      customerText = `Teknik hakimiyetin güven verdi usta, bütçemi biraz esnetip ${formatTRY(nextPrice)} çıkarabilirim.`;
     }
   } else if (legacyPath === 'BORN_MERCHANT') {
-    nextMoodScore = Math.min(100, encounter.moodScore + 4);
+    nextMoodScore = Math.min(100, encounter.moodScore + Math.round(4 * stackScale));
+    const shift = 0.045 * stackScale;
+    const limitShift = 0.03 * stackScale;
     if (encounter.type === 'SELLER') {
+      const limitAnchor = getTacticSellerLimitAnchor(encounter);
       nextPrice = Math.min(
         encounter.customerPrice,
-        Math.max(sellerFloor, roundPrice(encounter.customerPrice * 0.91))
+        Math.max(sellerFloor, roundPrice(encounter.customerPrice * (1 - shift)))
       );
-      nextLimit = roundPrice(Math.max(900, encounter.secretLimit * 0.92));
-      playerText =
-        'Tahtakale’de sabah toptan listesine baktım, bu serinin nakit dönüş hızı belli. Bekletmeden peşin sayıyorum, ticaret dönsün!';
-      customerText = `Piyasayı benden iyi biliyorsun be kardeşim! Peşin nakit hatırına ${formatTRY(nextPrice)} olsun bakalım.`;
+      nextLimit = roundPrice(
+        Math.max(limitAnchor, Math.min(nextPrice, encounter.secretLimit * (1 - limitShift)))
+      );
+      customerText = `Piyasayı iyi takip ediyorsun kardeşim... Peşin nakit hatırına ${formatTRY(nextPrice)} olsun bakalım.`;
     } else {
+      const limitAnchor = getTacticBuyerLimitAnchor(encounter);
       nextPrice = Math.max(
         encounter.customerPrice,
-        Math.min(buyerCap, roundPrice(encounter.customerPrice * 1.08))
+        Math.min(buyerCap, roundPrice(encounter.customerPrice * (1 + shift)))
       );
       nextLimit = Math.min(
-        encounter.device.askingPrice,
-        Math.max(nextPrice, roundPrice(encounter.secretLimit * 1.08))
+        limitAnchor,
+        Math.max(nextPrice, roundPrice(encounter.secretLimit * (1 + limitShift)))
       );
-      playerText =
-        'Pasajın tüm vitrinlerini gezsen bu temizlikte bu fiyata bulamazsın. Toptan ağım sayesinde maliyeti düşük tuttum, kaçırırsan yarına kalmaz!';
-      customerText = `Haklısın, demin iki dükkana daha sordum daha pahalıydı... Tamam ${formatTRY(nextPrice)} verebilirim!`;
+      customerText = `Demin yan dükkan da buna yakındı zaten... Tamam biraz daha çıkıp ${formatTRY(nextPrice)} verebilirim.`;
     }
   } else {
     // SOCIAL_HUSTLER
-    nextMoodScore = Math.min(100, encounter.moodScore + 22);
-    nextPatience = Math.min(100, encounter.patience + 18);
-    repDelta = 0.08;
+    nextMoodScore = Math.min(100, encounter.moodScore + Math.round(13 * stackScale));
+    nextPatience = Math.min(100, encounter.patience + Math.round(10 * stackScale));
+    repDelta = 0.05;
+    const shift = 0.035 * stackScale;
+    const limitShift = 0.022 * stackScale;
     if (encounter.type === 'SELLER') {
+      const limitAnchor = getTacticSellerLimitAnchor(encounter);
       nextPrice = Math.min(
         encounter.customerPrice,
-        Math.max(sellerFloor, roundPrice(encounter.customerPrice * 0.94))
+        Math.max(sellerFloor, roundPrice(encounter.customerPrice * (1 - shift)))
       );
-      nextLimit = roundPrice(Math.max(900, encounter.secretLimit * 0.95));
-      playerText =
-        'Burası senin de dükkanın sayılır, tek seferlik alışveriş yapmıyoruz! Bir dahaki gelişinde de kapımız açık, gel tatlıya bağlayalım.';
-      customerText = `Allah razı olsun ne güzel esnafsın! Gönlüm açıldı vallahi, senin için ${formatTRY(nextPrice)} yapıyorum.`;
+      nextLimit = roundPrice(
+        Math.max(limitAnchor, Math.min(nextPrice, encounter.secretLimit * (1 - limitShift)))
+      );
+      customerText = `Samimiyetine inandım usta, bir dahaki gelişimde yine uğrarım; şimdilik ${formatTRY(nextPrice)} yapıyorum.`;
     } else {
+      const limitAnchor = getTacticBuyerLimitAnchor(encounter);
       nextPrice = Math.max(
         encounter.customerPrice,
-        Math.min(buyerCap, roundPrice(encounter.customerPrice * 1.06))
+        Math.min(buyerCap, roundPrice(encounter.customerPrice * (1 + shift)))
       );
       nextLimit = Math.min(
-        encounter.device.askingPrice,
-        Math.max(nextPrice, roundPrice(encounter.secretLimit * 1.07))
+        limitAnchor,
+        Math.max(nextPrice, roundPrice(encounter.secretLimit * (1 + limitShift)))
       );
-      playerText =
-        'Benden telefon alan herkes mahalle dostumdur; kurulumunu, veri aktarımını ben yaparım, en ufak sorunda kapım sonuna kadar açık!';
-      customerText = `İşte aradığım esnaf samimiyeti! Bu güven için ${formatTRY(nextPrice)} gönül rahatlığıyla veririm!`;
+      customerText = `Mahalle esnafına güvenmek güzel şey, gönül rahatlığıyla ${formatTRY(nextPrice)} çıkıyorum.`;
     }
   }
 
@@ -7364,6 +8010,7 @@ export function applyLegacyDialogueTactic(
       patience: nextPatience,
       moodScore: nextMoodScore,
       mood: deriveMoodFromScore(nextMoodScore),
+      negotiationHeat: Math.min(100, currentHeat + 10),
       lastMoodReason: `${info.name}: ${info.dialogueName}`,
       messages: [
         ...encounter.messages,
@@ -7372,6 +8019,7 @@ export function applyLegacyDialogueTactic(
       ],
     },
     reputationDelta: repDelta,
+    succeeded: true,
   };
 }
 
@@ -7687,29 +8335,56 @@ export function applyDefectLeverage(
 
 export function applyBluffOrPitchTactic(
   encounter: CustomerEncounter
-): { updatedEncounter: CustomerEncounter; reputationDelta: number } {
+): { updatedEncounter: CustomerEncounter; reputationDelta: number; succeeded: boolean } {
   if (encounter.bluffUsed || encounter.outcome !== 'ACTIVE') {
-    return { updatedEncounter: encounter, reputationDelta: 0 };
+    return { updatedEncounter: encounter, reputationDelta: 0, succeeded: false };
   }
 
   const arch = CUSTOMER_ARCHETYPES[encounter.archetypeId];
+  const usedCount = getUsedTacticsCount(encounter);
+  const stackScale = getTacticStackScale(usedCount);
+  const currentHeat = encounter.negotiationHeat ?? 15;
 
   if (encounter.type === 'SELLER') {
-    const success = Math.random() < arch.bluffTolerance + 0.15;
+    // High-risk gamble: much lower success rate, and drops sharply if player already spammed Tea/Speech
+    const bluffChance = Math.max(
+      0.12,
+      Math.min(
+        0.56,
+        arch.bluffTolerance * 0.66 -
+          usedCount * 0.18 -
+          (currentHeat >= 50 ? 0.12 : 0) -
+          (encounter.moodScore <= 38 ? 0.1 : 0)
+      )
+    );
+    const success = Math.random() < bluffChance;
     if (success) {
-      const nextAsk = roundPrice(Math.max(1000, encounter.customerPrice * 0.89));
-      const nextLimit = roundPrice(Math.max(900, encounter.secretLimit * 0.92));
-      const nextMoodScore = Math.max(22, encounter.moodScore - 8);
+      const sellerFloor = getSellerTacticFloor(encounter);
+      const limitAnchor = getTacticSellerLimitAnchor(encounter);
+      const dropRatio = 0.06 * stackScale;
+      const limitDropRatio = 0.036 * stackScale;
+      const nextAsk = Math.min(
+        encounter.customerPrice,
+        Math.max(sellerFloor, roundPrice(encounter.customerPrice * (1 - dropRatio)))
+      );
+      const nextLimit = roundPrice(
+        Math.max(
+          limitAnchor,
+          Math.min(nextAsk, encounter.secretLimit * (1 - limitDropRatio))
+        )
+      );
+      const nextMoodScore = Math.max(18, encounter.moodScore - 10);
       return {
         updatedEncounter: {
           ...encounter,
           bluffUsed: true,
           customerPrice: nextAsk,
           secretLimit: nextLimit,
-          patience: Math.max(12, encounter.patience - 14),
+          patience: Math.max(10, encounter.patience - 14),
           moodScore: nextMoodScore,
           mood: deriveMoodFromScore(nextMoodScore),
-          lastMoodReason: 'Piyasa Blöfü Tuttu (-8)',
+          negotiationHeat: Math.min(100, currentHeat + 18),
+          lastMoodReason: 'Piyasa Blöfü Tuttu (-10)',
           messages: [
             ...encounter.messages,
             {
@@ -7720,25 +8395,36 @@ export function applyBluffOrPitchTactic(
             {
               id: makeId('msg'),
               speaker: 'customer',
-              text: `Vay arkadaş piyasa ne ara düştü? Tamam madem, ${formatTRY(nextAsk)} olsun bari.`,
+              text: `Vay arkadaş piyasa o kadar mı durgun? Pekala, ${formatTRY(nextAsk)} çekiyorum ama daha fazlasını bekleme.`,
               tone: 'positive',
             },
           ],
         },
         reputationDelta: 0,
+        succeeded: true,
       };
     } else {
-      const nextPatience = Math.max(0, encounter.patience - 28);
-      const nextMoodScore = Math.max(0, encounter.moodScore - 26);
+      const nextPatience = Math.max(0, encounter.patience - (usedCount >= 2 ? 34 : 28));
+      const nextMoodScore = Math.max(0, encounter.moodScore - (usedCount >= 2 ? 30 : 26));
+      const walkedOut = nextPatience <= 0 || nextMoodScore <= 8;
+      // Backfire: seller raises their price back up out of irritation!
+      const retaliateAsk = walkedOut
+        ? encounter.customerPrice
+        : Math.min(
+            encounter.initialCustomerPrice,
+            roundPrice(Math.max(encounter.customerPrice + 250, encounter.customerPrice * 1.035))
+          );
       return {
         updatedEncounter: {
           ...encounter,
           bluffUsed: true,
+          customerPrice: retaliateAsk,
           patience: nextPatience,
           moodScore: nextMoodScore,
-          outcome: nextPatience <= 0 ? 'WALKED_OUT' : 'ACTIVE',
-          mood: nextPatience <= 0 ? 'angry' : deriveMoodFromScore(nextMoodScore),
-          lastMoodReason: 'Blöf Yakalandı (-26)',
+          negotiationHeat: Math.min(100, currentHeat + 28),
+          outcome: walkedOut ? 'WALKED_OUT' : 'ACTIVE',
+          mood: walkedOut ? 'angry' : deriveMoodFromScore(nextMoodScore),
+          lastMoodReason: 'Blöf Yakalandı · Fiyat Geri Çekildi (-26)',
           messages: [
             ...encounter.messages,
             {
@@ -7749,75 +8435,161 @@ export function applyBluffOrPitchTactic(
             {
               id: makeId('msg'),
               speaker: 'customer',
-              text:
-                nextPatience <= 0
-                  ? pick(WALKOUT_LINES[encounter.archetypeId])
-                  : 'Beni acemi mi sandın usta? İnternette fiyatları görüyoruz, o blöf yemez!',
+              text: walkedOut
+                ? pick(WALKOUT_LINES[encounter.archetypeId])
+                : `Beni acemi mi sandın usta?! İnternette fiyatları görüyoruz, o blöf yemez! Fiyatımı ${formatTRY(retaliateAsk)} seviyesine geri çektim!`,
               tone: 'danger',
             },
           ],
         },
-        reputationDelta: -0.05,
+        reputationDelta: -0.06,
+        succeeded: false,
       };
     }
   } else {
     const isClean = encounter.device.defects.length === 0;
     if (isClean) {
-      const bonusMult =
-        encounter.device.isBrandNew || encounter.device.masterCrafted ? 1.13 : 1.09;
-      const cap = getBuyerOrTradeCap(encounter);
-      const nextOffer = Math.max(
-        encounter.customerPrice,
-        Math.min(cap, roundPrice(encounter.customerPrice * bonusMult))
+      // Even on a clean phone, buyers resist sales hype — especially cynical archetypes or after tactic spam!
+      const archMod =
+        encounter.archetypeId === 'vip'
+          ? 0.1
+          : encounter.archetypeId === 'influencer'
+          ? 0.08
+          : encounter.archetypeId === 'uncle'
+          ? -0.14
+          : encounter.archetypeId === 'hustler'
+          ? -0.16
+          : -0.04;
+      const basePitchChance =
+        encounter.device.isBrandNew || encounter.device.masterCrafted ? 0.6 : 0.46;
+      const pitchChance = Math.max(
+        0.14,
+        Math.min(
+          0.74,
+          basePitchChance +
+            archMod -
+            usedCount * 0.18 -
+            (currentHeat >= 50 ? 0.12 : 0) -
+            (encounter.moodScore <= 38 ? 0.1 : 0)
+        )
       );
-      const nextLimit = Math.min(
-        encounter.device.askingPrice,
-        Math.max(nextOffer, roundPrice(encounter.secretLimit * bonusMult))
-      );
-      const nextMoodScore = Math.min(100, encounter.moodScore + 16);
-      return {
-        updatedEncounter: {
-          ...encounter,
-          bluffUsed: true,
-          honestPitchUsed: true,
-          customerPrice: nextOffer,
-          secretLimit: nextLimit,
-          patience: Math.min(100, encounter.patience + 12),
-          moodScore: nextMoodScore,
-          mood: deriveMoodFromScore(nextMoodScore),
-          lastMoodReason: 'Garanti Güvencesi (+16)',
-          messages: [
-            ...encounter.messages,
-            {
-              id: makeId('msg'),
-              speaker: 'player',
-              text: encounter.device.isBrandNew
-                ? 'Fabrika jelatini üstünde, 24 ay resmi TR distribütör garantili sıfır kutu! Faturasını kesip veriyorum.'
-                : encounter.device.masterCrafted
-                ? 'Kendi atölyemde Usta İşi yeniledim, tüm testleri %100 geçti. Dükkan garantisi veriyorum!'
-                : 'Tüm testlerini kendim yaptım: orijinal ekran, sağlam pil, TR kayıtlı. Dükkan garantisi veriyorum!',
-            },
-            {
-              id: makeId('msg'),
-              speaker: 'customer',
-              text: `İşte güven veren esnaf! Garantisi varsa ${formatTRY(nextOffer)} çıkarım, gönül rahatlığıyla alırım.`,
-              tone: 'positive',
-            },
-          ],
-        },
-        reputationDelta: 0.12,
-      };
+      const pitchSucceeded = Math.random() < pitchChance;
+
+      const playerPitchText = encounter.device.isBrandNew
+        ? 'Fabrika jelatini üstünde, 24 ay resmi TR distribütör garantili sıfır kutu! Faturasını kesip veriyorum.'
+        : encounter.device.masterCrafted
+        ? 'Kendi atölyemde Usta İşi yeniledim, tüm testleri %100 geçti. Dükkan garantisi veriyorum!'
+        : 'Tüm testlerini kendim yaptım: orijinal ekran, sağlam pil, TR kayıtlı. Dükkan garantisi veriyorum!';
+
+      if (pitchSucceeded) {
+        const rawBonus =
+          encounter.device.isBrandNew || encounter.device.masterCrafted ? 0.055 : 0.04;
+        const priceBoost = rawBonus * stackScale;
+        const limitBoost = rawBonus * 0.62 * stackScale;
+        const cap = getBuyerOrTradeCap(encounter);
+        const limitAnchor = getTacticBuyerLimitAnchor(encounter);
+        const nextOffer = Math.max(
+          encounter.customerPrice,
+          Math.min(cap, roundPrice(encounter.customerPrice * (1 + priceBoost)))
+        );
+        const nextLimit = Math.min(
+          limitAnchor,
+          Math.max(nextOffer, roundPrice(encounter.secretLimit * (1 + limitBoost)))
+        );
+        const moodGain = Math.round(10 * stackScale);
+        const nextMoodScore = Math.min(100, encounter.moodScore + moodGain);
+        return {
+          updatedEncounter: {
+            ...encounter,
+            bluffUsed: true,
+            honestPitchUsed: true,
+            customerPrice: nextOffer,
+            secretLimit: nextLimit,
+            patience: Math.min(100, encounter.patience + Math.round(7 * stackScale)),
+            moodScore: nextMoodScore,
+            mood: deriveMoodFromScore(nextMoodScore),
+            negotiationHeat: Math.min(100, currentHeat + 10),
+            lastMoodReason: `Garanti Güvencesi (+${moodGain})`,
+            messages: [
+              ...encounter.messages,
+              { id: makeId('msg'), speaker: 'player', text: playerPitchText },
+              {
+                id: makeId('msg'),
+                speaker: 'customer',
+                text: `Garanti vermen güzel usta, biraz daha zorlayıp ${formatTRY(nextOffer)} çıkarabilirim.`,
+                tone: 'positive',
+              },
+            ],
+          },
+          reputationDelta: 0.06,
+          succeeded: true,
+        };
+      } else {
+        const spamBackfire = usedCount >= 2;
+        const nextPatience = Math.max(
+          0,
+          encounter.patience - (spamBackfire ? 22 : 14)
+        );
+        const nextMoodScore = Math.max(
+          0,
+          encounter.moodScore - (spamBackfire ? 20 : 14)
+        );
+        const walkedOut = nextPatience <= 0 || nextMoodScore <= 8;
+        const pullbackOffer =
+          spamBackfire && !walkedOut
+            ? Math.max(1000, roundPrice(encounter.customerPrice * 0.975))
+            : encounter.customerPrice;
+        return {
+          updatedEncounter: {
+            ...encounter,
+            bluffUsed: true,
+            honestPitchUsed: true,
+            customerPrice: pullbackOffer,
+            patience: nextPatience,
+            moodScore: nextMoodScore,
+            negotiationHeat: Math.min(100, currentHeat + (spamBackfire ? 24 : 18)),
+            outcome: walkedOut ? 'WALKED_OUT' : 'ACTIVE',
+            mood: walkedOut ? 'angry' : deriveMoodFromScore(nextMoodScore),
+            lastMoodReason: spamBackfire
+              ? 'Abartılı Övgü Geri Tepti (-20)'
+              : 'Müşteri Övgüyü İnandırıcı Bulmadı (-14)',
+            messages: [
+              ...encounter.messages,
+              { id: makeId('msg'), speaker: 'player', text: playerPitchText },
+              {
+                id: makeId('msg'),
+                speaker: 'customer',
+                text: walkedOut
+                  ? pick(WALKOUT_LINES[encounter.archetypeId])
+                  : spamBackfire
+                  ? `Usta çay, söz, şimdi de reklam... Fazla bastırıyorsun, teklifimi ${formatTRY(pullbackOffer)} seviyesine çekiyorum!`
+                  : `Her esnaf kendi malını över usta, abartmaya gerek yok. Bütçem ${formatTRY(pullbackOffer)}, fazlası çıkmaz.`,
+                tone: walkedOut || spamBackfire ? 'danger' : 'warning',
+              },
+            ],
+          },
+          reputationDelta: walkedOut ? -0.07 : -0.02,
+          succeeded: false,
+        };
+      }
     } else {
-      const nextPatience = Math.max(10, encounter.patience - 22);
-      const nextMoodScore = Math.max(8, encounter.moodScore - 24);
+      const nextPatience = Math.max(0, encounter.patience - 28);
+      const nextMoodScore = Math.max(0, encounter.moodScore - 28);
+      const walkedOut = nextPatience <= 0 || nextMoodScore <= 8;
+      const loweredOffer = walkedOut
+        ? encounter.customerPrice
+        : Math.max(1000, roundPrice(encounter.customerPrice * 0.95));
       return {
         updatedEncounter: {
           ...encounter,
           bluffUsed: true,
+          customerPrice: loweredOffer,
           patience: nextPatience,
           moodScore: nextMoodScore,
-          mood: deriveMoodFromScore(nextMoodScore),
-          lastMoodReason: 'Eksik Bilgi Güveni Sarstı (-24)',
+          negotiationHeat: Math.min(100, currentHeat + 30),
+          outcome: walkedOut ? 'WALKED_OUT' : 'ACTIVE',
+          mood: walkedOut ? 'angry' : deriveMoodFromScore(nextMoodScore),
+          lastMoodReason: 'Kusurlu Malı Övme Güveni Sarstı (-28)',
           messages: [
             ...encounter.messages,
             {
@@ -7828,12 +8600,15 @@ export function applyBluffOrPitchTactic(
             {
               id: makeId('msg'),
               speaker: 'customer',
-              text: 'Emin misin usta? Cihazda kusurlar belli oluyor, dürüst olmanı beklerdim.',
-              tone: 'warning',
+              text: walkedOut
+                ? pick(WALKOUT_LINES[encounter.archetypeId])
+                : `Emin misin usta? Cihazda kusurlar belli oluyor, dürüst olmanı beklerdim! Teklifimi ${formatTRY(loweredOffer)} çektim.`,
+              tone: 'danger',
             },
           ],
         },
-        reputationDelta: -0.15,
+        reputationDelta: -0.16,
+        succeeded: false,
       };
     }
   }
@@ -8109,10 +8884,9 @@ export function checkVictoryCondition(state: ShopState): boolean {
 
 export function saveShopState(state: ShopState): void {
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ ...state, lastSavedAt: Date.now() })
-    );
+    const serialized = JSON.stringify({ ...state, lastSavedAt: Date.now() });
+    localStorage.setItem(STORAGE_KEY, serialized);
+    scheduleNativeBackupMirror(serialized);
   } catch {
     // Ignore storage quota issues
   }
@@ -8132,6 +8906,14 @@ export function loadShopState(): ShopState | null {
     }
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ShopState>;
+    return hydrateShopState(parsed);
+  } catch {
+    return null;
+  }
+}
+
+export function hydrateShopState(parsed: Partial<ShopState> | null | undefined): ShopState | null {
+  try {
     if (!parsed || typeof parsed.cash !== 'number' || !Array.isArray(parsed.inventory)) {
       return null;
     }
@@ -8141,10 +8923,27 @@ export function loadShopState(): ShopState | null {
     const staff = parsed.staff ?? [];
     const upgrades = parsed.upgrades ?? [];
 
+    const migrateBrandName = (brand: string): string => {
+      if (brand === 'LeicaCam') return 'LuminaCam';
+      if (brand === 'Samxung' || brand === 'Solix') return 'Somxung';
+      if (brand === 'FoldZ' || brand === 'Vexra') return 'ColdZ';
+      if (brand === 'Kora' || brand === 'RedMix') return 'FedMix';
+      if (brand === 'VoltX') return 'PocoPop';
+      return brand;
+    };
+    const migrateModelName = (model: string): string => {
+      if (model === 'Galaxy A34' || model === 'A34') return 'Galax A34';
+      if (model === 'A16') return 'Galax A16';
+      if (model === 'A56 5G') return 'Galax A56 5G';
+      if (model === 'Arc 5 Titanyum') return '5 Titanyum';
+      if (model === 'Clasp 6 Compact') return 'Flip 6 Compact';
+      return model;
+    };
+
     const migratedInventory = parsed.inventory.map((p) => ({
       ...p,
-      brand: p.brand === 'LeicaCam' ? 'LuminaCam' : p.brand,
-      model: p.model === 'Galaxy A34' ? 'Galax A34' : p.model,
+      brand: migrateBrandName(p.brand),
+      model: migrateModelName(p.model),
       batteryCycles: p.batteryCycles ?? 180,
       imeiNumber:
         p.imeiNumber ?? generateImeiNumber(p.imeiStatus === 'TR_REGISTERED'),
@@ -8285,8 +9084,9 @@ export function loadShopState(): ShopState | null {
         : [],
       lastSavedAt: parsed.lastSavedAt ?? Date.now(),
       dailyNews: news,
-      dailyWholesaleDiscountBrand:
-        parsed.dailyWholesaleDiscountBrand ?? pickDailyWholesaleDiscountBrand(day),
+      dailyWholesaleDiscountBrand: parsed.dailyWholesaleDiscountBrand
+        ? migrateBrandName(parsed.dailyWholesaleDiscountBrand)
+        : pickDailyWholesaleDiscountBrand(day),
       dailyQuests: migratedQuests,
       weeklyChallenges:
         Array.isArray(parsed.weeklyChallenges) && parsed.weeklyChallenges.length > 0
@@ -8364,8 +9164,8 @@ export function loadShopState(): ShopState | null {
               : [],
             device: {
               ...enc.device,
-              brand: enc.device.brand === 'LeicaCam' ? 'LuminaCam' : enc.device.brand,
-              model: enc.device.model === 'Galaxy A34' ? 'Galax A34' : enc.device.model,
+              brand: migrateBrandName(enc.device.brand),
+              model: migrateModelName(enc.device.model),
               batteryCycles: enc.device.batteryCycles ?? 210,
               imeiNumber:
                 enc.device.imeiNumber ??
@@ -8426,6 +9226,25 @@ export function loadShopState(): ShopState | null {
       lastDramaDay: parsed.lastDramaDay ?? 0,
       loansPaidOffCount: parsed.loansPaidOffCount ?? 0,
       debtFreePrestigeBonus: parsed.debtFreePrestigeBonus ?? 0,
+      dailyWholesalePriceMult: parsed.dailyWholesalePriceMult ?? 1,
+      dailySparePartPriceMult: parsed.dailySparePartPriceMult ?? 1,
+      dailyWholesaleStock:
+        parsed.dailyWholesaleStock && typeof parsed.dailyWholesaleStock === 'object'
+          ? parsed.dailyWholesaleStock
+          : generateDailyWholesaleStock(parsed.shopTier ?? 1),
+      fastCargoTickets: parsed.fastCargoTickets ?? 0,
+      consecutiveProfitHighRepDays: parsed.consecutiveProfitHighRepDays ?? 0,
+      cleanRepairStreakToday: parsed.cleanRepairStreakToday ?? 0,
+      ownedIapPacks: Array.from(
+        new Set([
+          ...getOwnedPermanentPacks(),
+          ...(Array.isArray(parsed.ownedIapPacks) ? parsed.ownedIapPacks : []),
+        ])
+      ),
+      vipStoreThemeEnabled:
+        Boolean(parsed.vipStoreThemeEnabled) ||
+        Boolean(parsed.ownedIapPacks?.includes('pack_patron_vip')) ||
+        isPermanentPackOwned('pack_patron_vip'),
     };
 
     // Ensure starter Vintage Radio, Copper Tea Boiler & Prestige Plaque (if P1+) are owned
@@ -8480,12 +9299,292 @@ export function loadShopState(): ShopState | null {
   }
 }
 
+export function getAcilKasaCashReward(shopTier: ShopTier = 1): number {
+  const byTier: Record<ShopTier, number> = {
+    1: 15000,
+    2: 22000,
+    3: 32000,
+    4: 45000,
+    5: 65000,
+    6: 90000,
+  };
+  return byTier[shopTier] ?? 15000;
+}
+
+export function getPatronVipCashReward(shopTier: ShopTier = 1): number {
+  const byTier: Record<ShopTier, number> = {
+    1: 60000,
+    2: 85000,
+    3: 120000,
+    4: 165000,
+    5: 225000,
+    6: 300000,
+  };
+  return byTier[shopTier] ?? 60000;
+}
+
+function randInt(min: number, max: number): number {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
+function createIapCratePhone(
+  spec: PhoneModelSpec,
+  state: ShopState,
+  opts: {
+    defects: DefectId[];
+    hasBoxAndCharger: boolean;
+    batteryHealth?: number;
+  }
+): PhoneDevice {
+  const batteryHealth =
+    opts.batteryHealth ??
+    (opts.defects.includes('battery_degraded')
+      ? randInt(66, 76)
+      : randInt(91, 99));
+  const phone: PhoneDevice = {
+    uid: makeId('iap_phone'),
+    specId: spec.id,
+    brand: spec.brand,
+    model: spec.model,
+    storage: spec.storage,
+    tier: spec.tier,
+    bodyColor: spec.bodyColor,
+    accentColor: spec.accentColor,
+    cameraLayout: spec.cameraLayout,
+    baseValue: spec.baseValue,
+    batteryHealth,
+    reportedBatteryHealth: batteryHealth,
+    batteryCycles: opts.defects.includes('battery_degraded')
+      ? randInt(520, 740)
+      : randInt(35, 160),
+    imeiNumber: generateImeiNumber(true),
+    imeiStatus: 'TR_REGISTERED',
+    warrantyMonths: opts.defects.length === 0 ? 12 : 0,
+    defects: [...opts.defects],
+    repairedDefects: [],
+    inspected: { screen: true, battery: true, imei: true, hardware: true },
+    purchasePrice: 0,
+    repairSpend: 0,
+    listedForSale: false,
+    askingPrice: 0,
+    hasBoxAndCharger: opts.hasBoxAndCharger,
+    masterCrafted: false,
+    isBrandNew: false,
+    dayAcquired: state.day,
+  };
+  const fairValue = calculateMarketValue(
+    phone,
+    false,
+    state.dailyNews,
+    state.upgrades,
+    state.day,
+    state.marketSupplyWave,
+    state.fxRate
+  );
+  // Set realistic low acquisition basis so resale profit stats feel accurate & rewarding
+  phone.purchasePrice = roundPrice(Math.max(1000, fairValue * 0.52));
+  phone.askingPrice = roundPrice(fairValue * 1.12);
+  return phone;
+}
+
+export interface StorePackRewardOutcome {
+  nextState: ShopState;
+  summaryTr: string;
+  summaryEn: string;
+  bonusRareWon?: boolean;
+  deliveredPhones: PhoneDevice[];
+}
+
+export function applyStorePackReward(
+  state: ShopState,
+  packId: StorePackId
+): StorePackRewardOutcome {
+  const baseSpareParts: Record<SparePartId, number> = {
+    screen: state.spareParts?.screen ?? 0,
+    battery: state.spareParts?.battery ?? 0,
+    board_kit: state.spareParts?.board_kit ?? 0,
+  };
+  const existingOwned = new Set<PermanentStorePackId>([
+    ...getOwnedPermanentPacks(),
+    ...(state.ownedIapPacks ?? []),
+  ]);
+
+  if (packId === 'pack_acil_kasa') {
+    const cashGain = getAcilKasaCashReward(state.shopTier);
+    const nextState: ShopState = {
+      ...state,
+      cash: state.cash + cashGain,
+      spareParts: {
+        screen: baseSpareParts.screen + 2,
+        battery: baseSpareParts.battery + 2,
+        board_kit: baseSpareParts.board_kit + 1,
+      },
+      fastCargoTickets: (state.fastCargoTickets ?? 0) + 2,
+    };
+    return {
+      nextState,
+      deliveredPhones: [],
+      summaryTr: `Acil Esnaf Kasası açıldı! +${formatTRY(cashGain)} nakit, 5 yedek parça (2 Ekran, 2 Pil, 1 Anakart) ve +2 Hızlı Kargo Bileti eklendi.`,
+      summaryEn: `Emergency Artisan Crate opened! +${formatTRY(cashGain)} cash, 5 spare parts (2 Screen, 2 Battery, 1 Board) & +2 Fast Cargo Tickets added.`,
+    };
+  }
+
+  if (packId === 'pack_ihale_kolisi') {
+    const midPool = PHONE_CATALOG.filter((p) => p.tier === 'mid');
+    const highProfitPool = PHONE_CATALOG.filter(
+      (p) => p.tier === 'mid' || p.tier === 'flagship'
+    );
+    const rarePool = PHONE_CATALOG.filter(
+      (p) => p.tier === 'flagship' || p.tier === 'luxury'
+    );
+
+    const repairableDefectSets: DefectId[][] = [
+      ['screen_crack'],
+      ['battery_degraded', 'cosmetic_worn'],
+      ['screen_crack', 'battery_degraded'],
+      ['camera_fog', 'screen_aftermarket'],
+    ];
+
+    const cleanPhone1 = createIapCratePhone(pick(midPool), state, {
+      defects: [],
+      hasBoxAndCharger: true,
+    });
+    const cleanPhone2 = createIapCratePhone(pick(midPool), state, {
+      defects: [],
+      hasBoxAndCharger: Math.random() < 0.7,
+    });
+    const repairPhone1 = createIapCratePhone(pick(highProfitPool), state, {
+      defects: pick(repairableDefectSets),
+      hasBoxAndCharger: false,
+    });
+    const repairPhone2 = createIapCratePhone(pick(highProfitPool), state, {
+      defects: pick(repairableDefectSets),
+      hasBoxAndCharger: false,
+    });
+
+    const deliveredPhones: PhoneDevice[] = [
+      cleanPhone1,
+      cleanPhone2,
+      repairPhone1,
+      repairPhone2,
+    ];
+
+    let bonusRareWon = false;
+    if (Math.random() < 0.18 && rarePool.length > 0) {
+      bonusRareWon = true;
+      const rareSpec = pick(rarePool);
+      const rarePhone = createIapCratePhone(rareSpec, state, {
+        defects: [],
+        hasBoxAndCharger: true,
+        batteryHealth: randInt(96, 100),
+      });
+      deliveredPhones.push(rarePhone);
+    }
+
+    const nextDiscovered = Array.from(
+      new Set([
+        ...(state.discoveredSpecIds ?? []),
+        ...deliveredPhones.map((p) => p.specId),
+      ])
+    );
+
+    const nextState: ShopState = {
+      ...state,
+      inventory: [...deliveredPhones, ...state.inventory],
+      discoveredSpecIds: nextDiscovered,
+    };
+
+    const rarePhone = bonusRareWon
+      ? deliveredPhones[deliveredPhones.length - 1]
+      : null;
+
+    return {
+      nextState,
+      deliveredPhones,
+      bonusRareWon,
+      summaryTr: bonusRareWon && rarePhone
+        ? `🎉 ŞANS! İhale Kolisinden 4 telefona ek olarak NADİR ${rarePhone.brand} ${rarePhone.model} çıktı! (${deliveredPhones.length} cihaz atölyeye eklendi)`
+        : `📦 İkinci El İhale Kolisi teslim edildi! 2 temiz orta segment + 2 yüksek kârlı arızalı cihaz atölyene eklendi.`,
+      summaryEn: bonusRareWon && rarePhone
+        ? `🎉 JACKPOT! Auction Box yielded 4 phones PLUS a RARE ${rarePhone.brand} ${rarePhone.model}! (${deliveredPhones.length} devices added to workshop)`
+        : `📦 2nd-Hand Auction Box delivered! 2 clean mid-tier + 2 high-margin repairable phones added to workshop.`,
+    };
+  }
+
+  if (packId === 'pack_usta_atolye') {
+    existingOwned.add('pack_usta_atolye');
+    const nextState: ShopState = {
+      ...state,
+      ownedIapPacks: Array.from(existingOwned),
+      spareParts: {
+        screen: baseSpareParts.screen + 4,
+        battery: baseSpareParts.battery + 3,
+        board_kit: baseSpareParts.board_kit + 3,
+      },
+    };
+    return {
+      nextState,
+      deliveredPhones: [],
+      summaryTr: `🔧 Usta Atölye Seti aktif! Kalıcı +%15 tamir hızı, +1 ekstra vitrin kapasitesi ve 10’lu yedek parça stoğu eklendi.`,
+      summaryEn: `🔧 Master Workshop Set active! Permanent +15% repair speed, +1 showcase slot & 10 mixed spare parts added.`,
+    };
+  }
+
+  // pack_patron_vip
+  existingOwned.add('pack_patron_vip');
+  const cashGain = getPatronVipCashReward(state.shopTier);
+  const flagshipPool = PHONE_CATALOG.filter(
+    (p) => p.tier === 'flagship' || p.tier === 'luxury'
+  );
+  const lightDefects: DefectId[] = ['battery_degraded', 'camera_fog', 'cosmetic_worn'];
+
+  const flagship1 = createIapCratePhone(pick(flagshipPool), state, {
+    defects: [],
+    hasBoxAndCharger: true,
+    batteryHealth: randInt(96, 100),
+  });
+  const flagship2 = createIapCratePhone(pick(flagshipPool), state, {
+    defects: [],
+    hasBoxAndCharger: true,
+    batteryHealth: randInt(95, 100),
+  });
+  const flagship3 = createIapCratePhone(pick(flagshipPool), state, {
+    defects: [pick(lightDefects)],
+    hasBoxAndCharger: true,
+  });
+
+  const deliveredPhones = [flagship1, flagship2, flagship3];
+  const nextDiscovered = Array.from(
+    new Set([
+      ...(state.discoveredSpecIds ?? []),
+      ...deliveredPhones.map((p) => p.specId),
+    ])
+  );
+
+  const nextState: ShopState = {
+    ...state,
+    cash: state.cash + cashGain,
+    inventory: [...deliveredPhones, ...state.inventory],
+    discoveredSpecIds: nextDiscovered,
+    ownedIapPacks: Array.from(existingOwned),
+    vipStoreThemeEnabled: true,
+  };
+
+  return {
+    nextState,
+    deliveredPhones,
+    summaryTr: `👑 Patron / VIP Bayi Paketi aktif! +${formatTRY(cashGain)} sermaye, 3 Amiral Gemisi telefon, kalıcı %8 toptancı indirimi ve Altın VIP Tabela açıldı!`,
+    summaryEn: `👑 Boss / VIP Dealer Pack active! +${formatTRY(cashGain)} capital, 3 Flagship phones, permanent 8% wholesale discount & Gold VIP Sign unlocked!`,
+  };
+}
+
 export function clearSavedShopState(): void {
   try {
     localStorage.removeItem(STORAGE_KEY);
     for (const key of LEGACY_KEYS) {
       localStorage.removeItem(key);
     }
+    void clearNativeBackup();
   } catch {
     // Ignore
   }

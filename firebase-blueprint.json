@@ -1,0 +1,83 @@
+{
+  "entities": {
+    "CloudSave": {
+      "title": "CloudSave",
+      "description": "Player's GSM Simulator cloud save snapshot keyed strictly by Firebase Auth UID (no PII stored).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this save slot. Immutable after creation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Game save schema version number (currently 8)."
+        },
+        "shopName": {
+          "type": "string",
+          "description": "Display name of the player's GSM shop.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "day": {
+          "type": "integer",
+          "description": "Current in-game career day."
+        },
+        "cash": {
+          "type": "number",
+          "description": "Current shop cash balance."
+        },
+        "reputation": {
+          "type": "number",
+          "description": "Current shop reputation score."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current shop owner XP level."
+        },
+        "totalPhonesSold": {
+          "type": "integer",
+          "description": "Lifetime phones sold counter."
+        },
+        "shopState": {
+          "type": "object",
+          "description": "Native Firestore Map snapshot of the player's sanitized ShopState."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when cloud save was first created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest cloud backup."
+        }
+      },
+      "required": [
+        "ownerId",
+        "schemaVersion",
+        "shopName",
+        "day",
+        "cash",
+        "reputation",
+        "level",
+        "totalPhonesSold",
+        "shopState",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/cloudSaves/{userId}": {
+      "schema": {
+        "$ref": "#/entities/CloudSave"
+      },
+      "description": "Per-user private GSM Simulator cloud save document. Document ID must match authenticated user's UID."
+    }
+  }
+}

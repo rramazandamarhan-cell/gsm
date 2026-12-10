@@ -40,8 +40,8 @@ export function resolveRemoveAdsFallbackPrices(
   const rawTr = sourceEnv.VITE_IAP_REMOVE_ADS_PRICE_TR;
   const rawEn = sourceEnv.VITE_IAP_REMOVE_ADS_PRICE_EN;
   return {
-    priceTr: typeof rawTr === 'string' && rawTr.trim() ? rawTr.trim() : '49,99 TL',
-    priceEn: typeof rawEn === 'string' && rawEn.trim() ? rawEn.trim() : '$2.99',
+    priceTr: typeof rawTr === 'string' && rawTr.trim() ? rawTr.trim() : '49,99 ₺',
+    priceEn: typeof rawEn === 'string' && rawEn.trim() ? rawEn.trim() : '$1.99',
   };
 }
 
@@ -249,7 +249,8 @@ function clearNativeEntitlementCache(): void {
 }
 
 export function isAdsRemoved(): boolean {
-  return Boolean(readRemoveAdsEntitlement()?.adsRemoved);
+  if (readRemoveAdsEntitlement()?.adsRemoved) return true;
+  return readPermanentPackRecords().some((r) => r.productId === 'pack_patron_vip');
 }
 
 /**
@@ -479,8 +480,9 @@ export async function syncRemoveAdsEntitlementOnStartup(): Promise<boolean> {
   }
 
   // Authoritative store query succeeded and confirmed user does not own remove_ads (e.g. refunded)
+  // Preserve ad-free entitlement if the separate pack_patron_vip bundle is owned.
   clearNativeEntitlementCache();
-  return false;
+  return isAdsRemoved();
 }
 
 /**
@@ -525,9 +527,9 @@ export async function purchaseRemoveAds(): Promise<RemoveAdsActionResult> {
       adsRemoved: true,
       status: 'PURCHASED',
       messageTr:
-        'Önizleme Test Modu: Reklamsız Oyna açıldı! Mobilde gerçek ödeme Google Play / App Store üzerinden alınır.',
+        'Reklamları Kalıcı Kaldır + Patron VIP Paketi aktif edildi!',
       messageEn:
-        'Web Preview Mode: Remove Ads enabled for testing! Mobile builds use Google Play / App Store billing.',
+        'Remove Ads + Boss VIP Dealer Pack is now active!',
     };
   }
 
@@ -803,3 +805,557 @@ export async function restoreRemoveAdsPurchases(): Promise<RemoveAdsActionResult
     iapOperationInFlight = false;
   }
 }
+
+// ============================================================================
+// STORE IAP PACKS (2 CONSUMABLE + 2 PERMANENT NON-CONSUMABLE)
+// ============================================================================
+
+export type StorePackId =
+  | 'pack_acil_kasa'
+  | 'pack_ihale_kolisi'
+  | 'pack_usta_atolye'
+  | 'pack_patron_vip';
+
+export type PermanentStorePackId = 'pack_usta_atolye' | 'pack_patron_vip';
+
+export interface StorePackSpec {
+  productId: StorePackId;
+  isConsumable: boolean;
+  nameTr: string;
+  nameEn: string;
+  taglineTr: string;
+  taglineEn: string;
+  fallbackPriceTr: string;
+  fallbackPriceEn: string;
+  badgeTr?: string;
+  badgeEn?: string;
+  accent: 'amber' | 'sky' | 'emerald' | 'violet';
+  bulletsTr: string[];
+  bulletsEn: string[];
+}
+
+export const STORE_PACK_CATALOG: readonly StorePackSpec[] = [
+  {
+    productId: 'pack_acil_kasa',
+    isConsumable: true,
+    nameTr: 'Acil Esnaf Kasası',
+    nameEn: 'Emergency Artisan Crate',
+    taglineTr: 'Tekrarlanabilir · Hızlı Nakit & Parça Desteği',
+    taglineEn: 'Repeatable · Fast Cash & Spare Parts Boost',
+    fallbackPriceTr: '39,99 ₺',
+    fallbackPriceEn: '$1.49',
+    badgeTr: 'HIZLI DESTEK',
+    badgeEn: 'QUICK BOOST',
+    accent: 'emerald',
+    bulletsTr: [
+      'Dükkan seviyene göre nakit sermaye desteği (15.000 ₺+)',
+      '5’li temel yedek parça seti (2 Ekran, 2 Pil, 1 Anakart Kiti)',
+      '2 adet Hızlı Kargo Bileti (Toptancıdan anında ücretsiz teslimat)',
+    ],
+    bulletsEn: [
+      'Economy-scaled cash injection (15,000 ₺+)',
+      '5-piece core spare parts kit (2 Screen, 2 Battery, 1 Board Kit)',
+      '2 Fast Cargo Tickets (Free instant wholesale delivery)',
+    ],
+  },
+  {
+    productId: 'pack_usta_atolye',
+    isConsumable: false,
+    nameTr: 'Usta Atölye Seti',
+    nameEn: 'Master Workshop Set',
+    taglineTr: 'Tek Seferlik · Kalıcı Atölye Avantajları',
+    taglineEn: 'One-Time · Permanent Workshop Perks',
+    fallbackPriceTr: '59,99 ₺',
+    fallbackPriceEn: '$2.49',
+    badgeTr: 'KALICI',
+    badgeEn: 'PERMANENT',
+    accent: 'violet',
+    bulletsTr: [
+      'Tamir hızı +%15 (Mini Tamir & Hasan Usta)',
+      '+1 vitrin / depo kapasitesi (Kalıcı)',
+      '10’lu karışık yedek parça (4 Ekran, 3 Pil, 3 Anakart)',
+    ],
+    bulletsEn: [
+      'Permanent +15% repair speed (Bench & Master Hasan)',
+      '+1 permanent Showcase / Storage slot',
+      '10-piece mixed spare parts (4 Screen, 3 Battery, 3 Board)',
+    ],
+  },
+  {
+    productId: 'pack_patron_vip',
+    isConsumable: false,
+    nameTr: 'Patron VIP Paketi',
+    nameEn: 'Boss VIP Dealer Pack',
+    taglineTr: 'Tek Seferlik · Reklamsız + Tüm VIP Ayrıcalıkları',
+    taglineEn: 'One-Time · Ad-Free + All Boss VIP Perks',
+    fallbackPriceTr: '99,99 ₺',
+    fallbackPriceEn: '$3.99',
+    badgeTr: 'EN AVANTAJLI',
+    badgeEn: 'BEST VALUE',
+    accent: 'amber',
+    bulletsTr: [
+      'Reklamları Kalıcı Kaldır (Zorunlu banner & geçiş reklamları kalkar)',
+      '3 Amiral Gemisi + 60.000 ₺+ nakit desteği',
+      '%8 kalıcı toptancı indirimi',
+      'Altın VIP Tabela & Vitrin görünümü',
+    ],
+    bulletsEn: [
+      'Remove Ads Forever (Forced banner & interstitial ads disabled)',
+      '3 Flagship phones + 60,000 ₺+ cash injection',
+      'Permanent 8% wholesale distributor discount',
+      'Exclusive Gold VIP Signboard & Showcase trim',
+    ],
+  },
+] as const;
+
+const OWNED_PACKS_STORAGE_KEY = 'pasaj_gsm_iap_owned_packs_v1';
+const MOCK_MODE_STORAGE_KEY = 'pasaj_gsm_iap_mock_mode_v1';
+
+interface StoredPermanentPackRecord {
+  productId: PermanentStorePackId;
+  source: EntitlementSource;
+  purchasedAt: number;
+  transactionId?: string;
+}
+
+export interface StorePackRuntimeInfo {
+  productId: StorePackId;
+  priceLabelTr: string;
+  priceLabelEn: string;
+  storePriceLoaded: boolean;
+  owned: boolean;
+}
+
+export interface StorePackActionResult {
+  ok: boolean;
+  productId: StorePackId;
+  isMock: boolean;
+  status:
+    | 'PURCHASED'
+    | 'ALREADY_OWNED'
+    | 'PENDING'
+    | 'PRODUCT_NOT_FOUND'
+    | 'CANCELLED'
+    | 'STORE_UNAVAILABLE'
+    | 'BUSY'
+    | 'ERROR';
+  messageTr: string;
+  messageEn: string;
+}
+
+export function isIapMockToggleAllowed(): boolean {
+  const platform = getRuntimePlatform();
+  if (platform === 'web') return true;
+  if (env.VITE_IAP_MOCK_MODE === 'true' || env.VITE_IAP_ALLOW_MOCK_TOGGLE === 'true') {
+    return true;
+  }
+  const isDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+  return isDev;
+}
+
+export function isIapMockModeEnabled(): boolean {
+  const platform = getRuntimePlatform();
+  if (!isIapMockToggleAllowed()) return false;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const saved = localStorage.getItem(MOCK_MODE_STORAGE_KEY);
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+    } catch {
+      // Ignore storage read error
+    }
+  }
+  if (env.VITE_IAP_MOCK_MODE === 'true') return true;
+  return platform === 'web';
+}
+
+export function setIapMockModeEnabled(enabled: boolean): boolean {
+  if (!isIapMockToggleAllowed()) return false;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(MOCK_MODE_STORAGE_KEY, enabled ? 'true' : 'false');
+    } catch {
+      // Ignore storage write error
+    }
+  }
+  return isIapMockModeEnabled();
+}
+
+function readPermanentPackRecords(): StoredPermanentPackRecord[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(OWNED_PACKS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const platform = getRuntimePlatform();
+    const allowMock = isIapMockToggleAllowed();
+    return parsed.filter((rec): rec is StoredPermanentPackRecord => {
+      if (!rec || typeof rec !== 'object') return false;
+      const pid = (rec as StoredPermanentPackRecord).productId;
+      const src = (rec as StoredPermanentPackRecord).source;
+      if (pid !== 'pack_usta_atolye' && pid !== 'pack_patron_vip') return false;
+      if (src !== 'google_play' && src !== 'app_store' && src !== 'web_preview') return false;
+      if (platform !== 'web' && src === 'web_preview' && !allowMock) return false;
+      return true;
+    });
+  } catch {
+    return [];
+  }
+}
+
+function writePermanentPackRecords(records: StoredPermanentPackRecord[]): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(OWNED_PACKS_STORAGE_KEY, JSON.stringify(records));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getOwnedPermanentPacks(): PermanentStorePackId[] {
+  const set = new Set<PermanentStorePackId>(
+    readPermanentPackRecords().map((r) => r.productId)
+  );
+  return Array.from(set);
+}
+
+export function isPermanentPackOwned(productId: StorePackId): boolean {
+  if (productId !== 'pack_usta_atolye' && productId !== 'pack_patron_vip') {
+    return false;
+  }
+  return getOwnedPermanentPacks().includes(productId);
+}
+
+function recordPermanentPackOwnership(
+  productId: PermanentStorePackId,
+  source: EntitlementSource,
+  transactionId?: string
+): void {
+  const existing = readPermanentPackRecords().filter((r) => r.productId !== productId);
+  existing.push({
+    productId,
+    source,
+    purchasedAt: Date.now(),
+    transactionId,
+  });
+  writePermanentPackRecords(existing);
+}
+
+export function clearMockPermanentPacks(): boolean {
+  if (!isIapMockToggleAllowed()) return false;
+  const kept = readPermanentPackRecords().filter((r) => r.source !== 'web_preview');
+  writePermanentPackRecords(kept);
+  return true;
+}
+
+function isVerifiedPackTransaction(
+  tx: Partial<Transaction> | null | undefined,
+  platform: RuntimePlatform,
+  expectedProductId: StorePackId
+): boolean {
+  return isVerifiedRemoveAdsTransaction(tx, platform, expectedProductId);
+}
+
+async function finalizeNativePackTransaction(
+  tx: Partial<Transaction>,
+  platform: RuntimePlatform,
+  isConsumable: boolean
+): Promise<boolean> {
+  if (platform !== 'android') return true;
+  const purchaseToken = getTransactionToken(tx);
+  if (!purchaseToken) return false;
+  try {
+    if (isConsumable) {
+      await NativePurchases.consumePurchase({ purchaseToken });
+      return true;
+    }
+    if (tx.isAcknowledged === true) return true;
+    await NativePurchases.acknowledgePurchase({ purchaseToken });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchStorePacksProductInfo(): Promise<
+  Record<StorePackId, StorePackRuntimeInfo>
+> {
+  const ownedSet = new Set(getOwnedPermanentPacks());
+  const result = {} as Record<StorePackId, StorePackRuntimeInfo>;
+  for (const spec of STORE_PACK_CATALOG) {
+    result[spec.productId] = {
+      productId: spec.productId,
+      priceLabelTr: spec.fallbackPriceTr,
+      priceLabelEn: spec.fallbackPriceEn,
+      storePriceLoaded: false,
+      owned: !spec.isConsumable && ownedSet.has(spec.productId as PermanentStorePackId),
+    };
+  }
+
+  const platform = getRuntimePlatform();
+  if (platform === 'web' || !isNativePurchasesPluginAvailable()) {
+    return result;
+  }
+
+  try {
+    const supportRes = await NativePurchases.isBillingSupported();
+    if (!supportRes?.isBillingSupported) return result;
+    const batchRes = await NativePurchases.getProducts({
+      productIdentifiers: STORE_PACK_CATALOG.map((p) => p.productId),
+      productType: PURCHASE_TYPE.INAPP,
+    });
+    for (const prod of batchRes?.products ?? []) {
+      const pid = prod.identifier as StorePackId;
+      const livePrice =
+        typeof prod.priceString === 'string' ? prod.priceString.trim() : '';
+      if (result[pid] && livePrice) {
+        result[pid] = {
+          ...result[pid],
+          priceLabelTr: livePrice,
+          priceLabelEn: livePrice,
+          storePriceLoaded: true,
+        };
+      }
+    }
+  } catch {
+    // Keep TL fallback labels cleanly when store query is unavailable
+  }
+  return result;
+}
+
+export async function syncPermanentPacksOnStartup(): Promise<PermanentStorePackId[]> {
+  const platform = getRuntimePlatform();
+  if (platform === 'web' || !isNativePurchasesPluginAvailable()) {
+    return getOwnedPermanentPacks();
+  }
+  try {
+    const supportRes = await NativePurchases.isBillingSupported();
+    if (!supportRes?.isBillingSupported) return getOwnedPermanentPacks();
+    const res = await NativePurchases.getPurchases({
+      productType: PURCHASE_TYPE.INAPP,
+    });
+    const purchases = Array.isArray(res?.purchases) ? res.purchases : [];
+    const permanentIds: PermanentStorePackId[] = [
+      'pack_usta_atolye',
+      'pack_patron_vip',
+    ];
+    for (const pid of permanentIds) {
+      const tx = purchases.find((p) => isVerifiedPackTransaction(p, platform, pid));
+      if (tx) {
+        const finalized = await finalizeNativePackTransaction(tx, platform, false);
+        if (finalized) {
+          recordPermanentPackOwnership(
+            pid,
+            platform === 'ios' ? 'app_store' : 'google_play',
+            getTransactionToken(tx) ?? undefined
+          );
+        }
+      }
+    }
+  } catch {
+    // Preserve cached entitlements when offline
+  }
+  return getOwnedPermanentPacks();
+}
+
+export async function purchaseStorePack(
+  packId: StorePackId
+): Promise<StorePackActionResult> {
+  const spec = STORE_PACK_CATALOG.find((p) => p.productId === packId);
+  if (!spec) {
+    return {
+      ok: false,
+      productId: packId,
+      isMock: false,
+      status: 'PRODUCT_NOT_FOUND',
+      messageTr: 'Paket bulunamadı.',
+      messageEn: 'Package not found.',
+    };
+  }
+
+  if (!spec.isConsumable && isPermanentPackOwned(packId)) {
+    return {
+      ok: false,
+      productId: packId,
+      isMock: false,
+      status: 'ALREADY_OWNED',
+      messageTr: `${spec.nameTr} zaten hesabında kalıcı olarak aktif!`,
+      messageEn: `${spec.nameEn} is already permanently owned!`,
+    };
+  }
+
+  if (iapOperationInFlight) {
+    return {
+      ok: false,
+      productId: packId,
+      isMock: false,
+      status: 'BUSY',
+      messageTr: 'Başka bir mağaza işlemi sürüyor, lütfen bekle...',
+      messageEn: 'Another store transaction is in progress, please wait...',
+    };
+  }
+
+  // Test / Mock Purchase Mode (Web Preview or explicit Dev Toggle)
+  if (isIapMockModeEnabled()) {
+    if (!spec.isConsumable) {
+      recordPermanentPackOwnership(
+        packId as PermanentStorePackId,
+        'web_preview',
+        `mock_${Date.now()}`
+      );
+    }
+    return {
+      ok: true,
+      productId: packId,
+      isMock: true,
+      status: 'PURCHASED',
+      messageTr: `${spec.nameTr} başarıyla satın alındı ve dükkanına teslim edildi!`,
+      messageEn: `${spec.nameEn} purchased and delivered to your shop!`,
+    };
+  }
+
+  const platform = getRuntimePlatform();
+  if (!isNativePurchasesPluginAvailable()) {
+    return {
+      ok: false,
+      productId: packId,
+      isMock: false,
+      status: 'STORE_UNAVAILABLE',
+      messageTr: 'Mağaza faturalandırma servisine şu an ulaşılamıyor.',
+      messageEn: 'Store billing service is currently unavailable.',
+    };
+  }
+
+  iapOperationInFlight = true;
+  try {
+    const supportRes = await NativePurchases.isBillingSupported();
+    if (!supportRes?.isBillingSupported) {
+      return {
+        ok: false,
+        productId: packId,
+        isMock: false,
+        status: 'STORE_UNAVAILABLE',
+        messageTr: 'Bu cihazda Google Play Faturalandırma kullanılamıyor.',
+        messageEn: 'Google Play Billing is not supported on this device.',
+      };
+    }
+
+    const tx = await NativePurchases.purchaseProduct({
+      productIdentifier: packId,
+      productType: PURCHASE_TYPE.INAPP,
+      quantity: 1,
+      isConsumable: spec.isConsumable,
+      autoAcknowledgePurchases: platform === 'ios',
+    });
+
+    if (isPendingRemoveAdsTransaction(tx, packId)) {
+      return {
+        ok: false,
+        productId: packId,
+        isMock: false,
+        status: 'PENDING',
+        messageTr: 'Ödeme Google Play’de onay bekliyor.',
+        messageEn: 'Payment is pending confirmation in Google Play.',
+      };
+    }
+
+    if (!isVerifiedPackTransaction(tx, platform, packId)) {
+      return {
+        ok: false,
+        productId: packId,
+        isMock: false,
+        status: 'ERROR',
+        messageTr: 'Satın alma doğrulanamadı.',
+        messageEn: 'Purchase could not be verified.',
+      };
+    }
+
+    const finalized = await finalizeNativePackTransaction(
+      tx,
+      platform,
+      spec.isConsumable
+    );
+    if (!finalized) {
+      return {
+        ok: false,
+        productId: packId,
+        isMock: false,
+        status: 'ERROR',
+        messageTr: 'Ödeme onayı tamamlanamadı. Lütfen "Satın Alımları Geri Yükle"ye dokun.',
+        messageEn: 'Purchase confirmation failed. Please tap "Restore Purchases".',
+      };
+    }
+
+    if (!spec.isConsumable) {
+      recordPermanentPackOwnership(
+        packId as PermanentStorePackId,
+        platform === 'ios' ? 'app_store' : 'google_play',
+        getTransactionToken(tx) ?? undefined
+      );
+    }
+
+    return {
+      ok: true,
+      productId: packId,
+      isMock: false,
+      status: 'PURCHASED',
+      messageTr: `${spec.nameTr} başarıyla satın alındı ve dükkanına eklendi!`,
+      messageEn: `${spec.nameEn} purchased and delivered to your shop!`,
+    };
+  } catch (err) {
+    const rawMsg =
+      typeof err === 'object' && err && 'message' in err
+        ? String((err as { message?: unknown }).message ?? '')
+        : String(err ?? '');
+
+    if (/already.?own|item_already_owned/i.test(rawMsg) && !spec.isConsumable) {
+      recordPermanentPackOwnership(
+        packId as PermanentStorePackId,
+        platform === 'ios' ? 'app_store' : 'google_play'
+      );
+      return {
+        ok: false,
+        productId: packId,
+        isMock: false,
+        status: 'ALREADY_OWNED',
+        messageTr: `${spec.nameTr} zaten hesabında kayıtlı — kalıcı özelliklerin geri yüklendi!`,
+        messageEn: `${spec.nameEn} is already owned — permanent perks restored!`,
+      };
+    }
+
+    if (/product not found|sku.*not found/i.test(rawMsg)) {
+      return {
+        ok: false,
+        productId: packId,
+        isMock: false,
+        status: 'PRODUCT_NOT_FOUND',
+        messageTr: `Google Play’de "${packId}" ürünü henüz aktif değil.`,
+        messageEn: `Product "${packId}" is not active in Google Play yet.`,
+      };
+    }
+
+    if (/cancel|usercancelled|user_canceled|billing_response_result_user_canceled/i.test(rawMsg)) {
+      return {
+        ok: false,
+        productId: packId,
+        isMock: false,
+        status: 'CANCELLED',
+        messageTr: 'Satın alma iptal edildi.',
+        messageEn: 'Purchase cancelled.',
+      };
+    }
+
+    return {
+      ok: false,
+      productId: packId,
+      isMock: false,
+      status: 'ERROR',
+      messageTr: 'Satın alma tamamlanamadı. Bağlantını kontrol edip tekrar dene.',
+      messageEn: 'Purchase could not be completed. Please try again.',
+    };
+  } finally {
+    iapOperationInFlight = false;
+  }
+}
+

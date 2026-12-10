@@ -71,6 +71,8 @@ export interface PhoneModelSpec {
   accentColor: string;
   cameraLayout: 'dual' | 'triple' | 'ultra' | 'fold';
   releaseDay: number;
+  frontImageUrl?: string;
+  backImageUrl?: string;
 }
 
 export interface PhoneDevice {
@@ -787,9 +789,10 @@ export interface TimedProject {
 
 export interface PendingWholesaleOrder {
   id: string;
-  kind: 'ACCESSORY' | 'PHONE';
+  kind: 'ACCESSORY' | 'PHONE' | 'SPARE_PART';
   label: string;
   accessoryId?: AccessoryId;
+  sparePartId?: SparePartId;
   quantity?: number;
   specId?: string;
   wholesaleCost: number;
@@ -871,7 +874,10 @@ export type DailyQuestKind =
   | 'INSPECT_FULL'
   | 'SELL_ACCESSORY'
   | 'SELL_BRAND_NEW'
-  | 'COMPLETE_TRADE_IN';
+  | 'COMPLETE_TRADE_IN'
+  | 'REPAIR_NO_LOSS'
+  | 'PROFIT_STREAK_HIGH_REP'
+  | 'CLEAN_INSPECT_DEALS';
 
 export interface DailyQuest {
   id: string;
@@ -886,6 +892,10 @@ export interface DailyQuest {
   /** Dynamic difficulty & playstyle tags */
   difficultyTag?: 'Standart' | 'Zorlu' | 'Usta İşi';
   playstyleFocus?: PlaystyleType;
+  /** Optional quality/continuity condition metadata */
+  isConditional?: boolean;
+  conditionLabelTr?: string;
+  conditionLabelEn?: string;
 }
 
 export interface CareerMilestone {
@@ -1132,7 +1142,11 @@ export interface DayFinancials {
   branchIncome: number;
   questRewards: number;
   rentCost: number;
+  /** Daily electricity, internet & arcade utilities scaled by shop tier & upgrades */
+  utilityBillsCost?: number;
   staffWages: number;
+  /** Compensation or board-damage penalties paid from rushed / missing-part repairs */
+  repairAccidentCost?: number;
   posCommission: number;
   loanPayments: number;
   taxPaid: number;
@@ -1421,6 +1435,22 @@ export interface ShopState {
   installmentHistory?: InstallmentPaymentLog[];
   /** Total installment cash collected on the morning of the current day */
   lastMorningInstallmentCollected?: number;
+  /** Daily ±5%–12% market swing multiplier for wholesale phone prices */
+  dailyWholesalePriceMult?: number;
+  /** Daily ±5%–12% market swing multiplier for spare parts prices */
+  dailySparePartPriceMult?: number;
+  /** Daily per-model stock remaining at brand distributors (specId -> remaining units) */
+  dailyWholesaleStock?: Record<string, number>;
+  /** Fast cargo tickets that waive express delivery fees & wait time */
+  fastCargoTickets?: number;
+  /** Consecutive profitable days ended while shop reputation >= 4.5 (for conditional multi-day quests) */
+  consecutiveProfitHighRepDays?: number;
+  /** Repairs completed today without losing a customer (resets when any customer walks out) */
+  cleanRepairStreakToday?: number;
+  /** Permanently owned non-consumable IAP packs (also persisted in iapService across careers) */
+  ownedIapPacks?: ('pack_usta_atolye' | 'pack_patron_vip')[];
+  /** Exclusive Gold VIP shop sign & showcase trim unlocked by Patron / VIP Bayi Paketi */
+  vipStoreThemeEnabled?: boolean;
 }
 
 export interface CorporateFleetOrder {

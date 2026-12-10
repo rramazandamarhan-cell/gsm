@@ -92,7 +92,7 @@ export const EsnafReportModal: React.FC<EsnafReportModalProps> = ({
       aria-modal="true"
       aria-label={bi('Esnaf Onarım Raporu', 'Merchant Repair Report')}
     >
-      <div className="w-full max-w-lg max-h-[86dvh] flex flex-col rounded-xl border border-amber-400/30 bg-[#131A24] text-slate-100 shadow-2xl overflow-hidden">
+      <div className="w-full max-w-2xl max-h-[94dvh] flex flex-col rounded-xl border border-amber-400/30 bg-[#131A24] text-slate-100 shadow-2xl overflow-hidden">
         {/* Top Header */}
         <div className="shrink-0 flex items-center justify-between gap-2 border-b border-white/10 bg-[#18212E] px-3 py-1.5">
           <div className="flex items-center gap-2 min-w-0">
@@ -119,116 +119,98 @@ export const EsnafReportModal: React.FC<EsnafReportModalProps> = ({
           </button>
         </div>
 
-        {/* Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2 tabular-nums">
-          {/* Top Key Summary: IMEI + Craftsmanship + Warranty */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-            <div className="rounded-lg border border-white/10 bg-[#0E141D] px-2.5 py-1.5">
-              <div className="text-[9px] font-semibold text-slate-400">
-                {bi('IMEI & BTK Durumu', 'IMEI & Registration')}
+        {/* 2-Column Landscape Body (Zero Scroll) */}
+        <div className="flex-1 min-h-0 overflow-hidden p-2 grid grid-cols-12 gap-2 tabular-nums">
+          {/* LEFT: Summary Cards + Witty Note */}
+          <div className="col-span-5 flex flex-col justify-between gap-1.5 min-w-0">
+            <div className="space-y-1">
+              <div className="rounded-lg border border-white/10 bg-[#0E141D] px-2 py-1">
+                <div className="text-[8.5px] font-semibold text-slate-400">
+                  {bi('IMEI & BTK Durumu', 'IMEI & Registration')}
+                </div>
+                <div
+                  className={`text-[10px] font-extrabold truncate ${
+                    isOverseas ? 'text-rose-300' : 'text-emerald-300'
+                  }`}
+                >
+                  {isOverseas
+                    ? bi('Yurtdışı Kayıtsız (120g)', 'Overseas Unregistered')
+                    : bi('TR Kayıtlı · Temiz', 'TR Registered · Clean')}
+                </div>
+                <div className="font-mono text-[8.5px] text-slate-400 truncate">
+                  {device.imeiNumber}
+                </div>
               </div>
-              <div
-                className={`mt-0.5 text-[10.5px] font-extrabold ${
-                  isOverseas ? 'text-rose-300' : 'text-emerald-300'
-                }`}
-              >
-                {isOverseas
-                  ? bi('Yurtdışı Kayıtsız (120 Gün)', 'Overseas Unregistered')
-                  : bi('TR Kayıtlı · Temiz IMEI', 'TR Registered · Clean')}
-              </div>
-              <div className="mt-0.5 font-mono text-[9px] text-slate-400 truncate">
-                {device.imeiNumber}
+
+              <div className="rounded-lg border border-white/10 bg-[#0E141D] px-2 py-1">
+                <div className="text-[8.5px] font-semibold text-slate-400">
+                  {bi('İşçilik & Garanti', 'Craft & Warranty')}
+                </div>
+                <div className={`text-[10px] font-extrabold truncate ${qualityTone}`}>
+                  {qualityText}
+                </div>
+                <div className="text-[9px] text-amber-300 font-bold truncate">
+                  {witty.warrantyDays} {bi('Gün Pasaj Garantisi', 'Days Warranty')} · {lang === 'en' ? witty.sealLabelEn : witty.sealLabelTr}
+                </div>
               </div>
             </div>
 
-            <div className="rounded-lg border border-white/10 bg-[#0E141D] px-2.5 py-1.5">
-              <div className="text-[9px] font-semibold text-slate-400">
-                {bi('İşçilik & Kalibrasyon', 'Craftsmanship & Calibration')}
+            {/* Witty Esnaf Note */}
+            <div className="rounded-lg border border-amber-400/25 bg-amber-500/[0.08] px-2 py-1.5">
+              <div className="text-[8.5px] font-extrabold tracking-wide text-amber-300">
+                {bi('Yeminli Pasaj Esnafı Yorumu', 'Honest Shopkeeper Note')}
               </div>
-              <div className={`mt-0.5 text-[10.5px] font-extrabold ${qualityTone}`}>
-                {qualityText}
-              </div>
-              <div className="mt-0.5 text-[9px] text-slate-400 truncate">
-                {repairedList.length > 0
-                  ? `${repairedList.length} ${bi('işlem yapıldı', 'repairs logged')}`
-                  : bi('Atölye işlemi yok', 'No bench work')}
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-white/10 bg-[#0E141D] px-2.5 py-1.5">
-              <div className="text-[9px] font-semibold text-slate-400">
-                {bi('Teslim Garanti Kapsamı', 'Delivery Warranty')}
-              </div>
-              <div className="mt-0.5 text-[10.5px] font-extrabold text-amber-300">
-                {witty.warrantyDays} {bi('Gün Pasaj Garantisi', 'Days Shop Warranty')}
-              </div>
-              <div className="mt-0.5 text-[9px] text-slate-400 truncate">
-                {lang === 'en' ? witty.sealLabelEn : witty.sealLabelTr}
-              </div>
+              <p className="mt-0.5 text-[9.5px] text-slate-100 leading-tight italic line-clamp-3">
+                “{lang === 'en' ? witty.en : witty.tr}”
+              </p>
             </div>
           </div>
 
-          {/* 4-Component Origin Breakdown Table */}
-          <div className="rounded-lg border border-white/10 bg-[#0E141D] overflow-hidden">
-            <div className="flex items-center justify-between border-b border-white/8 bg-white/[0.02] px-2.5 py-1 text-[10px] font-bold text-slate-300">
-              <span className="inline-flex items-center gap-1">
-                <Wrench className="w-3 h-3 text-amber-400" />
-                {bi('Parça Orijinallik & Değişim Karnesi', 'Part Origin & Replacement Ledger')}
-              </span>
-              <span className="text-[9px] font-normal text-slate-400">
-                {bi('Orijinal / OEM / Yan Sanayi', 'Original / OEM / Aftermarket')}
-              </span>
-            </div>
+          {/* RIGHT: 4-Component Origin Breakdown Table */}
+          <div className="col-span-7 flex flex-col justify-between gap-1.5 min-w-0">
+            <div className="rounded-lg border border-white/10 bg-[#0E141D] overflow-hidden flex-1 flex flex-col">
+              <div className="shrink-0 flex items-center justify-between border-b border-white/8 bg-white/[0.02] px-2 py-1 text-[9.5px] font-bold text-slate-300">
+                <span className="inline-flex items-center gap-1 truncate">
+                  <Wrench className="w-3 h-3 text-amber-400 shrink-0" />
+                  <span className="truncate">{bi('Parça Orijinallik Karnesi', 'Part Origin Ledger')}</span>
+                </span>
+              </div>
 
-            <div className="divide-y divide-white/8">
-              {rows.map((row) => {
-                const meta = ORIGIN_META[row.origin];
-                return (
-                  <div
-                    key={row.component}
-                    className="flex items-center justify-between gap-2 px-2.5 py-1.5"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[10.5px] font-bold text-slate-100">
-                        {lang === 'en' ? row.enLabel : row.label}
-                      </div>
-                      <div className="text-[9.5px] text-slate-400 leading-snug">
-                        {lang === 'en' ? row.enNote : row.note}
-                      </div>
-                    </div>
+              <div className="divide-y divide-white/8 flex-1 flex flex-col justify-around">
+                {rows.map((row) => {
+                  const meta = ORIGIN_META[row.origin];
+                  return (
                     <div
-                      className={`shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-extrabold whitespace-nowrap ${meta.bgClass} ${meta.textClass}`}
+                      key={row.component}
+                      className="flex items-center justify-between gap-2 px-2 py-1"
                     >
-                      {lang === 'en' ? meta.en : meta.tr}
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold text-slate-100 truncate">
+                          {lang === 'en' ? row.enLabel : row.label}
+                        </div>
+                        <div className="text-[9px] text-slate-400 leading-tight truncate">
+                          {lang === 'en' ? row.enNote : row.note}
+                        </div>
+                      </div>
+                      <div
+                        className={`shrink-0 rounded border px-1.5 py-0.5 text-[8.5px] font-extrabold whitespace-nowrap ${meta.bgClass} ${meta.textClass}`}
+                      >
+                        {lang === 'en' ? meta.en : meta.tr}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
 
-          {/* Repaired Defects List (if any) */}
-          {repairedList.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1 text-[9.5px] text-slate-300 px-0.5">
-              <span className="font-bold text-amber-300">
-                {bi('Atölyede Onarılanlar:', 'Bench Repairs Completed:')}
-              </span>
-              <span>
-                {repairedList
-                  .map((d) => getLocalizedDefect(d, lang).name)
-                  .join(' · ')}
-              </span>
-            </div>
-          )}
-
-          {/* Witty Esnaf Note */}
-          <div className="rounded-lg border border-amber-400/25 bg-amber-500/[0.08] px-2.5 py-1.5">
-            <div className="text-[9px] font-extrabold tracking-wide text-amber-300">
-              {bi('Yeminli Pasaj Esnafı Yorumu', 'Honest Shopkeeper Note')}
-            </div>
-            <p className="mt-0.5 text-[10.5px] text-slate-100 leading-snug italic">
-              “{lang === 'en' ? witty.en : witty.tr}”
-            </p>
+            {repairedList.length > 0 && (
+              <div className="shrink-0 text-[9px] text-slate-300 truncate px-0.5">
+                <span className="font-bold text-amber-300">
+                  {bi('Onarılanlar:', 'Repaired:')}
+                </span>{' '}
+                {repairedList.map((d) => getLocalizedDefect(d, lang).name).join(' · ')}
+              </div>
+            )}
           </div>
         </div>
 

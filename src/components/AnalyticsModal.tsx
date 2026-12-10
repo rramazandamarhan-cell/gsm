@@ -18,6 +18,8 @@ import {
   Award,
   BarChart3,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Flame,
   Lock,
   ShoppingBag,
@@ -70,6 +72,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
   const { lang, bi } = useLanguage();
   const [activeTab, setActiveTab] = useState<AnalyticsTab>('WEEKLY');
   const [chartMetric, setChartMetric] = useState<WeeklyChartMetric>('REVENUE_PROFIT');
+  const [achPage, setAchPage] = useState(0);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -221,27 +224,30 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
     ];
   }, [shop, bi]);
 
+  const ACH_PER_PAGE = 6;
+  const achTotalPages = Math.max(1, Math.ceil(achievementStats.items.length / ACH_PER_PAGE));
+  const safeAchPage = Math.min(achPage, achTotalPages - 1);
+  const pagedAchievements = achievementStats.items.slice(
+    safeAchPage * ACH_PER_PAGE,
+    safeAchPage * ACH_PER_PAGE + ACH_PER_PAGE
+  );
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-2">
-      <div className="w-full max-w-3xl max-h-[86dvh] flex flex-col overflow-hidden rounded-xl border border-white/12 bg-[#141C27] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-1.5 sm:p-2">
+      <div className="w-full max-w-4xl h-[94dvh] max-h-[410px] flex flex-col overflow-hidden rounded-xl border border-white/12 bg-[#141C27] shadow-2xl">
         {/* Header + Tabs */}
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-1.5 border-b border-white/10 bg-[#10161F] px-3 py-1.5">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-amber-400">
-              <BarChart3 className="w-3 h-3 shrink-0" />
-              <span className="truncate">
-                {bi('CANLI SATIŞ & BAŞARIM ANALİTİĞİ', 'LIVE SALES & ACHIEVEMENT ANALYTICS')} · {rank}
-              </span>
-            </div>
-            <h2 className="font-display text-xs sm:text-sm font-extrabold text-slate-50 leading-tight truncate">
-              {bi(
-                `Gün ${shop.day} Haftalık Satış, Kâr Trendi & Başarımlar`,
-                `Day ${shop.day} Weekly Sales, Profit Trend & Achievements`
-              )}
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-white/10 bg-[#10161F] px-2.5 py-1.5">
+          <div className="min-w-0 flex items-center gap-2">
+            <BarChart3 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <h2 className="font-display text-xs font-extrabold text-slate-50 leading-tight truncate">
+              {bi(`Gün ${shop.day} Satış & Başarım Analitiği`, `Day ${shop.day} Sales & Analytics`)}
             </h2>
+            <span className="hidden sm:inline-block text-[9px] font-bold uppercase tracking-wider text-amber-400/90 truncate">
+              · {rank}
+            </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <div className="inline-flex items-center gap-0.5 rounded-lg border border-white/10 bg-[#182230] p-0.5">
               <button
                 type="button"
@@ -252,8 +258,8 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <TrendingUp className="w-3 h-3" />
-                <span>{bi('Haftalık Trend', 'Weekly Trend')}</span>
+                <TrendingUp className="hidden sm:block w-3 h-3" />
+                <span>{bi('Haftalık', 'Weekly')}</span>
               </button>
               <button
                 type="button"
@@ -264,10 +270,9 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
-                <Trophy className="w-3 h-3" />
+                <Trophy className="hidden sm:block w-3 h-3" />
                 <span>
-                  {bi('Başarımlar', 'Achievements')} ({achievementStats.unlockedCount}/
-                  {achievementStats.totalCount})
+                  {bi('Başarımlar', 'Badges')} ({achievementStats.unlockedCount}/{achievementStats.totalCount})
                 </span>
               </button>
             </div>
@@ -283,19 +288,19 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
           </div>
         </div>
 
-        {/* Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2">
-          {/* Top KPI Row */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 tabular-nums">
-            <div className="rounded-lg border border-emerald-500/25 bg-[#101822] px-2.5 py-1.5">
-              <div className="text-[9px] text-slate-400 flex items-center justify-between">
-                <span>{bi('Toplam Kariyer Kârı', 'Total Career Profit')}</span>
-                <TrendingUp className="w-3 h-3 text-emerald-400" />
+        {/* Body — Strictly Zero-Scroll Landscape */}
+        <div className="flex-1 min-h-0 overflow-hidden p-2 flex flex-col gap-1.5">
+          {/* Top KPI Row (Always 4 Columns in Landscape) */}
+          <div className="shrink-0 grid grid-cols-4 gap-1.5 tabular-nums">
+            <div className="rounded-lg border border-emerald-500/25 bg-[#101822] px-2 py-1 min-w-0">
+              <div className="text-[8.5px] text-slate-400 flex items-center justify-between gap-1">
+                <span className="truncate">{bi('Kariyer Kârı', 'Career Profit')}</span>
+                <TrendingUp className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
               </div>
-              <div className="font-mono text-xs sm:text-[13px] font-extrabold text-emerald-400 mt-0.5">
+              <div className="font-mono text-[11px] sm:text-xs font-extrabold text-emerald-400 leading-tight truncate">
                 {formatTRY(shop.totalProfitEarned)}
               </div>
-              <div className="text-[9.5px] text-slate-400">
+              <div className="text-[8.5px] text-slate-400 truncate">
                 {bi('7g Ort:', '7d Avg:')}{' '}
                 <span className="font-mono text-slate-200">
                   {weeklyTotals.avgDailyNet >= 0 ? '+' : ''}
@@ -304,86 +309,80 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
               </div>
             </div>
 
-            <div className="rounded-lg border border-sky-500/25 bg-[#101822] px-2.5 py-1.5">
-              <div className="text-[9px] text-slate-400 flex items-center justify-between">
-                <span>{bi('Toplam Satış Hacmi', 'Total Sales Volume')}</span>
-                <ShoppingBag className="w-3 h-3 text-sky-400" />
+            <div className="rounded-lg border border-sky-500/25 bg-[#101822] px-2 py-1 min-w-0">
+              <div className="text-[8.5px] text-slate-400 flex items-center justify-between gap-1">
+                <span className="truncate">{bi('Satış Hacmi', 'Sales Volume')}</span>
+                <ShoppingBag className="w-2.5 h-2.5 text-sky-400 shrink-0" />
               </div>
-              <div className="font-mono text-xs sm:text-[13px] font-extrabold text-sky-300 mt-0.5">
+              <div className="font-mono text-[11px] sm:text-xs font-extrabold text-sky-300 leading-tight truncate">
                 {shop.totalPhonesSold} {bi('cihaz', 'phones')}
               </div>
-              <div className="text-[9px] text-slate-400">
-                +{shop.totalAccessoriesSold} {bi('aksesuar', 'accessories')} ·{' '}
-                {shop.totalBrandNewSold} {bi('sıfır', 'new')}
+              <div className="text-[8.5px] text-slate-400 truncate">
+                +{shop.totalAccessoriesSold} {bi('aks.', 'acc.')} · {shop.totalBrandNewSold} {bi('sıfır', 'new')}
               </div>
             </div>
 
-            <div className="rounded-lg border border-amber-500/25 bg-[#101822] px-2.5 py-1.5">
-              <div className="text-[9px] text-slate-400 flex items-center justify-between">
-                <span>{bi('Rekor Satış & Seri', 'Best Deal & Streak')}</span>
-                <Flame className="w-3 h-3 text-amber-400" />
+            <div className="rounded-lg border border-amber-500/25 bg-[#101822] px-2 py-1 min-w-0">
+              <div className="text-[8.5px] text-slate-400 flex items-center justify-between gap-1">
+                <span className="truncate">{bi('Rekor & Seri', 'Best & Streak')}</span>
+                <Flame className="w-2.5 h-2.5 text-amber-400 shrink-0" />
               </div>
-              <div className="font-mono text-xs sm:text-[13px] font-extrabold text-amber-400 mt-0.5">
-                {shop.bestSingleDealProfit > 0
-                  ? `+${formatTRY(shop.bestSingleDealProfit)}`
-                  : '—'}
+              <div className="font-mono text-[11px] sm:text-xs font-extrabold text-amber-400 leading-tight truncate">
+                {shop.bestSingleDealProfit > 0 ? `+${formatTRY(shop.bestSingleDealProfit)}` : '—'}
               </div>
-              <div className="text-[9px] text-slate-400">
-                {bi('En İyi Seri:', 'Best Streak:')}{' '}
+              <div className="text-[8.5px] text-slate-400 truncate">
+                {bi('En İyi Seri:', 'Best:')}{' '}
                 <span className="font-mono text-amber-200">{shop.bestDealStreak}x</span>
               </div>
             </div>
 
-            <div className="rounded-lg border border-purple-500/25 bg-[#101822] px-2.5 py-1.5">
-              <div className="text-[9px] text-slate-400 flex items-center justify-between">
-                <span>{bi('Mağaza Başarımları', 'Store Achievements')}</span>
-                <Award className="w-3 h-3 text-purple-400" />
+            <div className="rounded-lg border border-purple-500/25 bg-[#101822] px-2 py-1 min-w-0">
+              <div className="text-[8.5px] text-slate-400 flex items-center justify-between gap-1">
+                <span className="truncate">{bi('Başarımlar', 'Achievements')}</span>
+                <Award className="w-2.5 h-2.5 text-purple-400 shrink-0" />
               </div>
-              <div className="font-mono text-xs sm:text-[13px] font-extrabold text-purple-300 mt-0.5">
-                {achievementStats.unlockedCount} / {achievementStats.totalCount}{' '}
-                <span className="text-[10.5px] text-emerald-400">(%{achievementStats.pct})</span>
+              <div className="font-mono text-[11px] sm:text-xs font-extrabold text-purple-300 leading-tight truncate">
+                {achievementStats.unlockedCount}/{achievementStats.totalCount}{' '}
+                <span className="text-[9.5px] text-emerald-400">(%{achievementStats.pct})</span>
               </div>
-              <div className="text-[9px] text-slate-400">
+              <div className="text-[8.5px] text-slate-400 truncate">
                 {achievementStats.earnedPoints} / {achievementStats.maxPoints} P
               </div>
             </div>
           </div>
 
           {activeTab === 'WEEKLY' ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+            <div className="flex-1 min-h-0 grid grid-cols-12 gap-2">
               {/* Main Recharts Weekly Sales & Profit Trend Chart */}
-              <div className="lg:col-span-8 rounded-xl border border-white/10 bg-[#101822] p-3 flex flex-col">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <div>
-                    <div className="text-xs font-extrabold text-slate-100">
-                      {bi(
-                        'Haftalık Satış & Net Kâr Trendi (Son 7 Gün)',
-                        'Weekly Sales & Net Profit Trend (Last 7 Days)'
-                      )}
+              <div className="col-span-8 min-h-0 rounded-xl border border-white/10 bg-[#101822] p-2 flex flex-col">
+                <div className="shrink-0 flex items-center justify-between gap-2 mb-1">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-extrabold text-slate-100 truncate">
+                      {bi('Son 7 Gün Satış & Net Kâr Trendi', 'Last 7 Days Sales & Net Profit')}
                     </div>
-                    <div className="text-[10px] text-slate-400">
+                    <div className="text-[9px] text-slate-400 truncate">
                       {bi(
-                        `7 Günlük Ciro: ${formatTRY(weeklyTotals.revenue)} · Net Kâr: ${weeklyTotals.netProfit >= 0 ? '+' : ''}${formatTRY(weeklyTotals.netProfit)} · ${weeklyTotals.phonesSold} cihaz`,
-                        `7d Revenue: ${formatTRY(weeklyTotals.revenue)} · Net Profit: ${weeklyTotals.netProfit >= 0 ? '+' : ''}${formatTRY(weeklyTotals.netProfit)} · ${weeklyTotals.phonesSold} phones`
+                        `7g Ciro: ${formatTRY(weeklyTotals.revenue)} · Net: ${weeklyTotals.netProfit >= 0 ? '+' : ''}${formatTRY(weeklyTotals.netProfit)} · ${weeklyTotals.phonesSold} cihaz`,
+                        `7d Rev: ${formatTRY(weeklyTotals.revenue)} · Net: ${weeklyTotals.netProfit >= 0 ? '+' : ''}${formatTRY(weeklyTotals.netProfit)} · ${weeklyTotals.phonesSold} sold`
                       )}
                     </div>
                   </div>
-                  <div className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#182230] p-0.5">
+                  <div className="shrink-0 inline-flex items-center gap-0.5 rounded-lg border border-white/10 bg-[#182230] p-0.5">
                     <button
                       type="button"
                       onClick={() => setChartMetric('REVENUE_PROFIT')}
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                      className={`rounded-md px-1.5 py-0.5 text-[9.5px] font-bold cursor-pointer whitespace-nowrap ${
                         chartMetric === 'REVENUE_PROFIT'
                           ? 'bg-emerald-500 text-slate-950'
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      {bi('Ciro & Kâr (₺)', 'Rev & Profit')}
+                      {bi('Ciro & Kâr', 'Rev & Profit')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setChartMetric('UNITS_CASH')}
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                      className={`rounded-md px-1.5 py-0.5 text-[9.5px] font-bold cursor-pointer whitespace-nowrap ${
                         chartMetric === 'UNITS_CASH'
                           ? 'bg-sky-500 text-slate-950'
                           : 'text-slate-300 hover:text-white'
@@ -394,12 +393,12 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                   </div>
                 </div>
 
-                <div className="w-full h-[170px] sm:h-[185px]">
+                <div className="flex-1 min-h-0 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     {chartMetric === 'REVENUE_PROFIT' ? (
                       <ComposedChart
                         data={weeklyData}
-                        margin={{ top: 10, right: 12, left: 0, bottom: 2 }}
+                        margin={{ top: 6, right: 8, left: 0, bottom: 0 }}
                       >
                         <defs>
                           <linearGradient id="netProfitGrad" x1="0" y1="0" x2="0" y2="1">
@@ -414,41 +413,38 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                         />
                         <XAxis
                           dataKey="label"
-                          tick={{ fill: '#94A3B8', fontSize: 10 }}
+                          tick={{ fill: '#94A3B8', fontSize: 9.5 }}
                           axisLine={{ stroke: 'rgba(255,255,255,0.12)' }}
                           tickLine={false}
                         />
                         <YAxis
                           tickFormatter={formatCompactTRY}
-                          tick={{ fill: '#94A3B8', fontSize: 10 }}
+                          tick={{ fill: '#94A3B8', fontSize: 9.5 }}
                           axisLine={false}
                           tickLine={false}
-                          width={54}
+                          width={46}
                         />
                         <Tooltip
                           content={({ active, payload }) => {
                             if (!active || !payload || payload.length === 0) return null;
                             const d = payload[0].payload as WeeklyChartDatum;
                             return (
-                              <div className="rounded-xl border border-amber-400/35 bg-[#0C121B]/95 px-3 py-2 text-[11px] shadow-xl">
+                              <div className="rounded-xl border border-amber-400/35 bg-[#0C121B]/95 px-2.5 py-1.5 text-[10px] shadow-xl">
                                 <div className="font-bold text-amber-300 mb-0.5">
                                   {bi(`Gün ${d.day}`, `Day ${d.day}`)} · {d.phonesSold}{' '}
                                   {bi('satış', 'sold')}
                                 </div>
-                                <div className="text-[10px] text-slate-400 mb-1.5 max-w-[200px] truncate">
-                                  {d.headline}
-                                </div>
                                 <div className="space-y-0.5 font-mono">
-                                  <div className="flex items-center justify-between gap-4 text-emerald-400">
-                                    <span>{bi('Satış Cirosu:', 'Revenue:')}</span>
+                                  <div className="flex items-center justify-between gap-3 text-emerald-400">
+                                    <span>{bi('Ciro:', 'Rev:')}</span>
                                     <strong>{formatTRY(d.revenue)}</strong>
                                   </div>
-                                  <div className="flex items-center justify-between gap-4 text-rose-400">
-                                    <span>{bi('Giderler:', 'Expenses:')}</span>
+                                  <div className="flex items-center justify-between gap-3 text-rose-400">
+                                    <span>{bi('Gider:', 'Exp:')}</span>
                                     <strong>-{formatTRY(d.expenses)}</strong>
                                   </div>
-                                  <div className="flex items-center justify-between gap-4 text-amber-300 border-t border-white/10 pt-0.5">
-                                    <span>{bi('Net Kâr:', 'Net Profit:')}</span>
+                                  <div className="flex items-center justify-between gap-3 text-amber-300 border-t border-white/10 pt-0.5">
+                                    <span>{bi('Net:', 'Net:')}</span>
                                     <strong>
                                       {d.netProfit >= 0 ? '+' : ''}
                                       {formatTRY(d.netProfit)}
@@ -464,32 +460,32 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                           name={bi('Ciro', 'Revenue')}
                           fill="#10B981"
                           fillOpacity={0.82}
-                          radius={[4, 4, 0, 0]}
-                          maxBarSize={26}
+                          radius={[3, 3, 0, 0]}
+                          maxBarSize={22}
                         />
                         <Bar
                           dataKey="expenses"
                           name={bi('Gider', 'Expenses')}
                           fill="#F43F5E"
                           fillOpacity={0.62}
-                          radius={[4, 4, 0, 0]}
-                          maxBarSize={26}
+                          radius={[3, 3, 0, 0]}
+                          maxBarSize={22}
                         />
                         <Area
                           type="monotone"
                           dataKey="netProfit"
                           name={bi('Net Kâr', 'Net Profit')}
                           stroke="#F59E0B"
-                          strokeWidth={2.5}
+                          strokeWidth={2}
                           fill="url(#netProfitGrad)"
-                          dot={{ r: 3.5, fill: '#F59E0B', stroke: '#0F141B', strokeWidth: 1.5 }}
-                          activeDot={{ r: 5.5, fill: '#FBBF24', stroke: '#FFFFFF', strokeWidth: 1.5 }}
+                          dot={{ r: 3, fill: '#F59E0B', stroke: '#0F141B', strokeWidth: 1.2 }}
+                          activeDot={{ r: 5, fill: '#FBBF24', stroke: '#FFFFFF', strokeWidth: 1.5 }}
                         />
                       </ComposedChart>
                     ) : (
                       <ComposedChart
                         data={weeklyData}
-                        margin={{ top: 10, right: 12, left: 0, bottom: 2 }}
+                        margin={{ top: 6, right: 8, left: 0, bottom: 0 }}
                       >
                         <CartesianGrid
                           strokeDasharray="3 3"
@@ -498,46 +494,46 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                         />
                         <XAxis
                           dataKey="label"
-                          tick={{ fill: '#94A3B8', fontSize: 10 }}
+                          tick={{ fill: '#94A3B8', fontSize: 9.5 }}
                           axisLine={{ stroke: 'rgba(255,255,255,0.12)' }}
                           tickLine={false}
                         />
                         <YAxis
                           yAxisId="left"
                           allowDecimals={false}
-                          tick={{ fill: '#38BDF8', fontSize: 10 }}
+                          tick={{ fill: '#38BDF8', fontSize: 9.5 }}
                           axisLine={false}
                           tickLine={false}
-                          width={32}
+                          width={26}
                         />
                         <YAxis
                           yAxisId="right"
                           orientation="right"
                           tickFormatter={formatCompactTRY}
-                          tick={{ fill: '#10B981', fontSize: 10 }}
+                          tick={{ fill: '#10B981', fontSize: 9.5 }}
                           axisLine={false}
                           tickLine={false}
-                          width={54}
+                          width={46}
                         />
                         <Tooltip
                           content={({ active, payload }) => {
                             if (!active || !payload || payload.length === 0) return null;
                             const d = payload[0].payload as WeeklyChartDatum;
                             return (
-                              <div className="rounded-xl border border-sky-400/35 bg-[#0C121B]/95 px-3 py-2 text-[11px] shadow-xl font-mono">
-                                <div className="font-bold text-sky-300 mb-1">
+                              <div className="rounded-xl border border-sky-400/35 bg-[#0C121B]/95 px-2.5 py-1.5 text-[10px] shadow-xl font-mono">
+                                <div className="font-bold text-sky-300 mb-0.5">
                                   {bi(`Gün ${d.day}`, `Day ${d.day}`)}
                                 </div>
-                                <div className="flex justify-between gap-4 text-sky-300">
-                                  <span>{bi('Satılan Cihaz:', 'Phones Sold:')}</span>
+                                <div className="flex justify-between gap-3 text-sky-300">
+                                  <span>{bi('Satış:', 'Sold:')}</span>
                                   <strong>{d.phonesSold}</strong>
                                 </div>
-                                <div className="flex justify-between gap-4 text-emerald-400">
-                                  <span>{bi('Gün Sonu Kasa:', 'Cash End:')}</span>
+                                <div className="flex justify-between gap-3 text-emerald-400">
+                                  <span>{bi('Kasa:', 'Cash:')}</span>
                                   <strong>{formatTRY(d.cashEnd)}</strong>
                                 </div>
-                                <div className="flex justify-between gap-4 text-amber-300">
-                                  <span>{bi('İtibar:', 'Reputation:')}</span>
+                                <div className="flex justify-between gap-3 text-amber-300">
+                                  <span>{bi('İtibar:', 'Rep:')}</span>
                                   <strong>{d.reputation.toFixed(1)}★</strong>
                                 </div>
                               </div>
@@ -550,8 +546,8 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                           name={bi('Satılan Cihaz', 'Phones Sold')}
                           fill="#38BDF8"
                           fillOpacity={0.85}
-                          radius={[4, 4, 0, 0]}
-                          maxBarSize={28}
+                          radius={[3, 3, 0, 0]}
+                          maxBarSize={22}
                         />
                         <Line
                           yAxisId="right"
@@ -559,8 +555,8 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                           dataKey="cashEnd"
                           name={bi('Kasa Büyümesi', 'Cash Balance')}
                           stroke="#10B981"
-                          strokeWidth={2.5}
-                          dot={{ r: 3.5, fill: '#10B981', stroke: '#0F141B', strokeWidth: 1.5 }}
+                          strokeWidth={2}
+                          dot={{ r: 3, fill: '#10B981', stroke: '#0F141B', strokeWidth: 1.2 }}
                         />
                       </ComposedChart>
                     )}
@@ -568,31 +564,31 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                 </div>
 
                 {/* Compact Legend */}
-                <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[10px] text-slate-300">
+                <div className="shrink-0 mt-1 flex items-center gap-3 text-[9px] text-slate-300">
                   {chartMetric === 'REVENUE_PROFIT' ? (
                     <>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
-                        {bi('Günlük Ciro', 'Daily Revenue')}
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-sm bg-emerald-500" />
+                        {bi('Ciro', 'Revenue')}
                       </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-rose-500/80" />
-                        {bi('Giderler', 'Expenses')}
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-sm bg-rose-500/80" />
+                        {bi('Gider', 'Expenses')}
                       </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="w-3 h-0.5 bg-amber-400" />
-                        {bi('Net Kâr Trendi', 'Net Profit Trend')}
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-0.5 bg-amber-400" />
+                        {bi('Net Kâr', 'Net Profit')}
                       </span>
                     </>
                   ) : (
                     <>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-sky-400" />
-                        {bi('Satılan Cihaz Adedi', 'Phones Sold')}
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-sm bg-sky-400" />
+                        {bi('Satış Adedi', 'Phones Sold')}
                       </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="w-3 h-0.5 bg-emerald-400" />
-                        {bi('Gün Sonu Kasa (₺)', 'Cash Balance')}
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2.5 h-0.5 bg-emerald-400" />
+                        {bi('Kasa (₺)', 'Cash')}
                       </span>
                     </>
                   )}
@@ -600,18 +596,18 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
               </div>
 
               {/* Right Column: Today's Revenue Mix PieChart */}
-              <div className="lg:col-span-4 rounded-xl border border-white/10 bg-[#101822] p-3 flex flex-col justify-between">
-                <div>
-                  <div className="text-xs font-extrabold text-slate-100">
+              <div className="col-span-4 min-h-0 rounded-xl border border-white/10 bg-[#101822] p-2 flex flex-col justify-between overflow-hidden">
+                <div className="shrink-0">
+                  <div className="text-[11px] font-extrabold text-slate-100 truncate">
                     {bi('Bugünkü Gelir Dağılımı', "Today's Revenue Mix")}
                   </div>
-                  <div className="text-[10px] text-slate-400">
-                    {bi('Satış, aksesuar, tamir ve şube payı', 'Phones, accessories, repairs & branches')}
+                  <div className="text-[9px] text-slate-400 truncate">
+                    {bi('Satış, aksesuar, tamir & şube', 'Sales, acc., repair & branches')}
                   </div>
                 </div>
 
                 {revenueMixData.length > 0 ? (
-                  <div className="w-full h-[135px] my-1">
+                  <div className="flex-1 min-h-[76px] w-full my-0.5">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie
@@ -620,8 +616,8 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                           nameKey="name"
                           cx="50%"
                           cy="50%"
-                          innerRadius={34}
-                          outerRadius={56}
+                          innerRadius={22}
+                          outerRadius={38}
                           paddingAngle={3}
                           stroke="none"
                         >
@@ -634,8 +630,8 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                           contentStyle={{
                             backgroundColor: '#0C121B',
                             border: '1px solid rgba(255,255,255,0.14)',
-                            borderRadius: '10px',
-                            fontSize: '11px',
+                            borderRadius: '8px',
+                            fontSize: '10px',
                             color: '#F8FAFC',
                           }}
                         />
@@ -643,23 +639,23 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                     </ResponsiveContainer>
                   </div>
                 ) : (
-                  <div className="flex-1 flex items-center justify-center py-8 text-center text-[11px] text-slate-400">
+                  <div className="flex-1 flex items-center justify-center px-2 text-center text-[10px] text-slate-400 leading-snug">
                     {bi(
-                      'Bugün ilk satışını veya tamirini yaptığında gelir grafiği canlı dolacak.',
-                      'Revenue chart updates live as soon as you close your first deal today.'
+                      'Bugün ilk satışını veya tamirini yaptığında grafik canlı dolacak.',
+                      'Chart updates live after your first deal today.'
                     )}
                   </div>
                 )}
 
-                <div className="space-y-1 text-[10.5px] tabular-nums">
-                  {revenueMixData.map((item) => (
+                <div className="shrink-0 space-y-0.5 text-[9.5px] tabular-nums">
+                  {revenueMixData.slice(0, 4).map((item) => (
                     <div
                       key={item.name}
-                      className="flex items-center justify-between gap-2 rounded-lg bg-[#16202D] px-2 py-1"
+                      className="flex items-center justify-between gap-1.5 rounded bg-[#16202D] px-1.5 py-0.5"
                     >
-                      <span className="inline-flex items-center gap-1.5 text-slate-200 truncate">
+                      <span className="inline-flex items-center gap-1 text-slate-200 truncate">
                         <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          className="w-2 h-2 rounded-full shrink-0"
                           style={{ backgroundColor: item.color }}
                         />
                         <span className="truncate">{item.name}</span>
@@ -673,21 +669,21 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
               </div>
             </div>
           ) : (
-            /* ACHIEVEMENTS & SALES CHANNELS TAB */
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+            /* ACHIEVEMENTS & SALES CHANNELS TAB — Zero-Scroll Landscape */
+            <div className="flex-1 min-h-0 grid grid-cols-12 gap-2">
               {/* Left: Achievement Completion Donut + Career Sales Channels Bar Chart */}
-              <div className="lg:col-span-5 space-y-2.5">
-                <div className="rounded-xl border border-white/10 bg-[#101822] p-3">
-                  <div className="flex items-center justify-between mb-1">
-                    <div className="text-xs font-extrabold text-slate-100">
-                      {bi('Başarım Tamamlama Oranı', 'Achievement Completion')}
+              <div className="col-span-4 min-h-0 flex flex-col gap-1.5">
+                <div className="shrink-0 rounded-xl border border-white/10 bg-[#101822] p-2">
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <div className="text-[10.5px] font-extrabold text-slate-100 truncate">
+                      {bi('Tamamlama', 'Completion')}
                     </div>
-                    <span className="font-mono text-xs font-extrabold text-amber-400">
-                      {achievementStats.earnedPoints} / {achievementStats.maxPoints} P
+                    <span className="font-mono text-[10px] font-extrabold text-amber-400 shrink-0">
+                      {achievementStats.earnedPoints}/{achievementStats.maxPoints}P
                     </span>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <div className="relative w-[112px] h-[112px] shrink-0">
+                  <div className="flex items-center gap-2">
+                    <div className="relative w-[62px] h-[62px] shrink-0">
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
                           <Pie
@@ -695,8 +691,8 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                             dataKey="value"
                             cx="50%"
                             cy="50%"
-                            innerRadius={34}
-                            outerRadius={50}
+                            innerRadius={19}
+                            outerRadius={29}
                             startAngle={90}
                             endAngle={-270}
                             stroke="none"
@@ -708,28 +704,25 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                         </PieChart>
                       </ResponsiveContainer>
                       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                        <span className="font-mono text-sm font-extrabold text-emerald-400">
+                        <span className="font-mono text-[10.5px] font-extrabold text-emerald-400 leading-none">
                           %{achievementStats.pct}
-                        </span>
-                        <span className="text-[9px] text-slate-400">
-                          {achievementStats.unlockedCount}/{achievementStats.totalCount}
                         </span>
                       </div>
                     </div>
-                    <div className="space-y-1.5 text-[11px] flex-1">
-                      <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 flex items-center justify-between">
-                        <span className="text-emerald-200 font-semibold">
-                          {bi('Açılan Başarım', 'Unlocked')}
+                    <div className="space-y-1 text-[9.5px] flex-1 min-w-0">
+                      <div className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 flex items-center justify-between gap-1">
+                        <span className="text-emerald-200 font-semibold truncate">
+                          {bi('Açılan', 'Unlocked')}
                         </span>
-                        <strong className="font-mono text-emerald-300">
+                        <strong className="font-mono text-emerald-300 shrink-0">
                           {achievementStats.unlockedCount}
                         </strong>
                       </div>
-                      <div className="rounded-lg border border-white/10 bg-[#182230] px-2.5 py-1.5 flex items-center justify-between">
-                        <span className="text-slate-300 font-semibold">
-                          {bi('Kalan Hedef', 'Remaining')}
+                      <div className="rounded border border-white/10 bg-[#182230] px-1.5 py-0.5 flex items-center justify-between gap-1">
+                        <span className="text-slate-300 font-semibold truncate">
+                          {bi('Kalan', 'Left')}
                         </span>
-                        <strong className="font-mono text-slate-200">
+                        <strong className="font-mono text-slate-200 shrink-0">
                           {achievementStats.totalCount - achievementStats.unlockedCount}
                         </strong>
                       </div>
@@ -738,16 +731,16 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                 </div>
 
                 {/* Career Sales Channels Horizontal Recharts BarChart */}
-                <div className="rounded-xl border border-white/10 bg-[#101822] p-3">
-                  <div className="text-xs font-extrabold text-slate-100 mb-1.5">
-                    {bi('Toplam Satış & Esnaf Performans Kanalları', 'Career Sales & Craft Channels')}
+                <div className="flex-1 min-h-0 rounded-xl border border-white/10 bg-[#101822] p-2 flex flex-col">
+                  <div className="shrink-0 text-[10.5px] font-extrabold text-slate-100 mb-0.5 truncate">
+                    {bi('Kariyer Kanalları', 'Career Channels')}
                   </div>
-                  <div className="w-full h-[120px]">
+                  <div className="flex-1 min-h-0 w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart
                         data={salesChannelsData}
                         layout="vertical"
-                        margin={{ top: 2, right: 16, left: 4, bottom: 2 }}
+                        margin={{ top: 0, right: 10, left: 0, bottom: 0 }}
                       >
                         <CartesianGrid
                           strokeDasharray="3 3"
@@ -757,29 +750,29 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                         <XAxis
                           type="number"
                           allowDecimals={false}
-                          tick={{ fill: '#94A3B8', fontSize: 10 }}
+                          tick={{ fill: '#94A3B8', fontSize: 9 }}
                           axisLine={false}
                           tickLine={false}
                         />
                         <YAxis
                           type="category"
                           dataKey="name"
-                          tick={{ fill: '#CBD5E1', fontSize: 10 }}
+                          tick={{ fill: '#CBD5E1', fontSize: 9 }}
                           axisLine={false}
                           tickLine={false}
-                          width={74}
+                          width={58}
                         />
                         <Tooltip
                           cursor={{ fill: 'rgba(255,255,255,0.04)' }}
                           contentStyle={{
                             backgroundColor: '#0C121B',
                             border: '1px solid rgba(255,255,255,0.14)',
-                            borderRadius: '10px',
-                            fontSize: '11px',
+                            borderRadius: '8px',
+                            fontSize: '10px',
                             color: '#F8FAFC',
                           }}
                         />
-                        <Bar dataKey="count" name={bi('Adet', 'Count')} radius={[0, 4, 4, 0]} maxBarSize={16}>
+                        <Bar dataKey="count" name={bi('Adet', 'Count')} radius={[0, 3, 3, 0]} maxBarSize={12}>
                           {salesChannelsData.map((entry) => (
                             <Cell key={entry.name} fill={entry.color} />
                           ))}
@@ -790,50 +783,72 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                 </div>
               </div>
 
-              {/* Right: Store Achievements List Grid */}
-              <div className="lg:col-span-7 rounded-xl border border-white/10 bg-[#101822] p-3 flex flex-col">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="text-xs font-extrabold text-slate-100">
+              {/* Right: Paginated Zero-Scroll Store Achievements Grid (6/page) */}
+              <div className="col-span-8 min-h-0 rounded-xl border border-white/10 bg-[#101822] p-2 flex flex-col">
+                <div className="shrink-0 flex items-center justify-between gap-2 mb-1.5">
+                  <div className="text-[11px] font-extrabold text-slate-100 truncate">
                     {bi('Mağaza Başarım Rozetleri', 'Store Achievement Badges')}
                   </div>
-                  <span className="text-[10px] text-slate-400">
-                    {bi('Google Play Games / Game Center Uyumlu', 'Play Games / Game Center Ready')}
-                  </span>
+                  {achTotalPages > 1 && (
+                    <div className="inline-flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        disabled={safeAchPage === 0}
+                        onClick={() => setAchPage((p) => Math.max(0, p - 1))}
+                        aria-label={bi('Önceki sayfa', 'Previous page')}
+                        className="flex h-5 w-5 items-center justify-center rounded border border-white/12 bg-[#1A2433] text-slate-200 disabled:opacity-35 cursor-pointer"
+                      >
+                        <ChevronLeft className="w-3 h-3" />
+                      </button>
+                      <span className="font-mono text-[9.5px] font-bold text-slate-300 tabular-nums px-1">
+                        {safeAchPage + 1}/{achTotalPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safeAchPage >= achTotalPages - 1}
+                        onClick={() => setAchPage((p) => Math.min(achTotalPages - 1, p + 1))}
+                        aria-label={bi('Sonraki sayfa', 'Next page')}
+                        className="flex h-5 w-5 items-center justify-center rounded border border-white/12 bg-[#1A2433] text-slate-200 disabled:opacity-35 cursor-pointer"
+                      >
+                        <ChevronRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[300px] overflow-y-auto pr-1">
-                  {achievementStats.items.map(({ ach, unlocked, loc }) => (
+                <div className="flex-1 min-h-0 grid grid-cols-2 grid-rows-3 gap-1.5 overflow-hidden">
+                  {pagedAchievements.map(({ ach, unlocked, loc }) => (
                     <div
                       key={ach.id}
-                      className={`rounded-xl border p-2.5 flex flex-col justify-between transition-colors ${
+                      className={`rounded-lg border px-2 py-1.5 flex flex-col justify-between min-w-0 overflow-hidden transition-colors ${
                         unlocked
                           ? 'border-emerald-500/40 bg-emerald-500/10'
                           : 'border-white/8 bg-[#17202D] opacity-85'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="font-display text-xs font-bold text-slate-100 leading-tight">
+                      <div className="flex items-center justify-between gap-1.5 min-w-0">
+                        <div className="font-display text-[10.5px] font-bold text-slate-100 leading-tight truncate">
                           {loc.title}
                         </div>
                         <span
-                          className={`font-mono text-[10px] font-extrabold shrink-0 ${
+                          className={`font-mono text-[9px] font-extrabold shrink-0 ${
                             unlocked ? 'text-emerald-400' : 'text-slate-500'
                           }`}
                         >
                           +{ach.points}P
                         </span>
                       </div>
-                      <p className="text-[10.5px] text-slate-400 mt-1 leading-snug">
+                      <p className="text-[9px] text-slate-400 leading-tight line-clamp-2">
                         {loc.description}
                       </p>
-                      <div className="mt-1.5 text-[10px] font-bold">
+                      <div className="text-[9px] font-bold">
                         {unlocked ? (
                           <span className="inline-flex items-center gap-1 text-emerald-400">
-                            <Check className="w-3 h-3" />
+                            <Check className="w-2.5 h-2.5" />
                             <span>{bi('Kazanıldı', 'Unlocked')}</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-slate-500">
-                            <Lock className="w-3 h-3" />
+                            <Lock className="w-2.5 h-2.5" />
                             <span>{bi('Devam Ediyor', 'In Progress')}</span>
                           </span>
                         )}

@@ -501,10 +501,10 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ onClose }) => {
         initial={{ opacity: 0, scale: 0.96, y: 8 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-[580px] max-h-[92dvh] flex flex-col overflow-hidden rounded-xl border border-white/12 bg-[#141C27] shadow-2xl"
+        className="w-full max-w-[640px] max-h-[94dvh] flex flex-col overflow-hidden rounded-xl border border-white/12 bg-[#141C27] shadow-2xl"
       >
         {/* Top Header */}
-        <div className="flex-shrink-0 flex items-center justify-between gap-2 px-3.5 py-2 sm:px-5 sm:py-2.5 border-b border-white/8 bg-[#101720]">
+        <div className="flex-shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 sm:px-4 border-b border-white/8 bg-[#101720]">
           <div className="flex items-center gap-2 min-w-0">
             <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold text-slate-200 truncate">
@@ -524,7 +524,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ onClose }) => {
             <button
               type="button"
               onClick={handleClose}
-              className="px-2 py-1 rounded-md text-[10.5px] font-semibold text-slate-400 hover:text-slate-100 hover:bg-white/6 transition-colors whitespace-nowrap cursor-pointer touch-manipulation"
+              className="px-2 py-0.5 rounded-md text-[10px] font-semibold text-slate-400 hover:text-slate-100 hover:bg-white/6 transition-colors whitespace-nowrap cursor-pointer touch-manipulation"
             >
               {bi('Atla', 'Skip')}
             </button>
@@ -532,16 +532,16 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ onClose }) => {
               type="button"
               onClick={handleClose}
               aria-label={bi('Kapat', 'Close')}
-              className="w-7 h-7 inline-flex items-center justify-center rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/8 transition-colors cursor-pointer touch-manipulation"
+              className="w-6 h-6 inline-flex items-center justify-center rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/8 transition-colors cursor-pointer touch-manipulation"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
         {/* Clickable Story-Style Top Progress Strip */}
         <div
-          className="flex-shrink-0 grid grid-cols-6 gap-1.5 px-3.5 pt-2 sm:px-5"
+          className="flex-shrink-0 grid grid-cols-6 gap-1.5 px-3 pt-1.5 sm:px-4"
           role="tablist"
           aria-label={bi('Güncelleme sayfaları', 'Update pages')}
         >
@@ -558,10 +558,10 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ onClose }) => {
                   lang === 'tr' ? item.titleTr : item.titleEn
                 }`}
                 onClick={() => goToPage(idx)}
-                className="group py-1 cursor-pointer touch-manipulation focus-visible:outline-none"
+                className="group py-0.5 cursor-pointer touch-manipulation focus-visible:outline-none"
               >
                 <span
-                  className={`block h-1.5 w-full rounded-full transition-colors ${
+                  className={`block h-1 w-full rounded-full transition-colors ${
                     active
                       ? activeSlide.accentBar
                       : passed
@@ -574,7 +574,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ onClose }) => {
           })}
         </div>
 
-        {/* Native Scroll-Snap + Mouse-Drag Horizontal Carousel Stage */}
+        {/* Native Scroll-Snap + Mouse-Drag Horizontal Carousel Stage (Zero Vertical Scroll) */}
         <div className="relative flex-1 min-h-0 overflow-hidden">
           {/* Desktop Flanking Side Chevrons */}
           {!isFirst && (
@@ -582,7 +582,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ onClose }) => {
               type="button"
               onClick={handlePrev}
               aria-label={bi('Önceki sayfa', 'Previous slide')}
-              className="hidden sm:inline-flex items-center justify-center absolute left-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full border border-white/12 bg-[#0F1620]/88 text-slate-200 hover:bg-[#1C2838] hover:border-white/25 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center justify-center absolute left-2 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full border border-white/12 bg-[#0F1620]/88 text-slate-200 hover:bg-[#1C2838] hover:border-white/25 transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -592,7 +592,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ onClose }) => {
               type="button"
               onClick={handleNext}
               aria-label={bi('Sonraki sayfa', 'Next slide')}
-              className="hidden sm:inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full border border-white/12 bg-[#0F1620]/88 text-slate-200 hover:bg-[#1C2838] hover:border-white/25 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full border border-white/12 bg-[#0F1620]/88 text-slate-200 hover:bg-[#1C2838] hover:border-white/25 transition-colors cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -614,52 +614,52 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ onClose }) => {
                   key={slide.id}
                   role="tabpanel"
                   aria-hidden={idx !== pageIndex}
-                  className={`min-w-full w-full shrink-0 snap-center snap-always h-full overflow-y-auto pasaj-scroll bg-gradient-to-b ${slide.accentWash} px-3.5 py-2 sm:px-12 sm:py-3`}
+                  className={`min-w-full w-full shrink-0 snap-center snap-always h-full overflow-hidden bg-gradient-to-b ${slide.accentWash} px-3 py-1.5 sm:px-10 sm:py-2 flex flex-col justify-center`}
                 >
-                  <div className="flex flex-col gap-2.5 sm:gap-3">
-                    {/* Slide Hero Header */}
-                    <div className="flex items-start gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    {/* Compact Slide Hero Header */}
+                    <div className="flex items-start gap-2.5">
                       <div
-                        className={`w-10 h-10 sm:w-11 sm:h-11 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${slide.accentSurface}`}
+                        className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${slide.accentSurface}`}
                       >
-                        <SlideIcon className="w-5 h-5" />
+                        <SlideIcon className="w-4 h-4" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-medium text-slate-400">
+                        <div className="flex items-center gap-1.5 text-[9.5px] font-medium text-slate-400">
                           <span className="font-mono tabular-nums font-semibold text-slate-300">
                             0{idx + 1} / 0{totalPages}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className={`font-semibold ${slide.accentText}`}>
+                          <span className={`font-semibold truncate ${slide.accentText}`}>
                             {lang === 'tr' ? slide.categoryTr : slide.categoryEn}
                           </span>
                         </div>
-                        <h2 className="font-display text-sm sm:text-[17px] font-extrabold text-slate-50 leading-snug mt-0.5 text-balance">
+                        <h2 className="font-display text-xs sm:text-sm font-extrabold text-slate-50 leading-tight truncate">
                           {lang === 'tr' ? slide.titleTr : slide.titleEn}
                         </h2>
-                        <p className="text-[11px] sm:text-xs text-slate-300 leading-relaxed mt-1">
+                        <p className="text-[10px] text-slate-300 leading-snug line-clamp-2 mt-0.5">
                           {lang === 'tr' ? slide.summaryTr : slide.summaryEn}
                         </p>
                       </div>
                     </div>
 
-                    {/* Hairline-Separated Feature List */}
-                    <ul className="divide-y divide-white/8 border-t border-white/8 pt-0.5">
-                      {slide.bullets.map((bullet, bIdx) => (
+                    {/* Zero-Scroll 2-Column Landscape Feature Grid */}
+                    <ul className="grid grid-cols-2 gap-1.5 border-t border-white/8 pt-1.5">
+                      {slide.bullets.slice(0, 4).map((bullet, bIdx) => (
                         <li
                           key={bullet.labelEn}
-                          className="py-1.5 sm:py-2 flex items-baseline gap-2.5"
+                          className="rounded-lg border border-white/8 bg-[#0E1520]/65 px-2 py-1.5 flex items-start gap-1.5 min-w-0"
                         >
                           <span
-                            className={`font-mono tabular-nums text-[10px] sm:text-[11px] font-bold shrink-0 ${slide.accentText}`}
+                            className={`font-mono tabular-nums text-[9.5px] font-bold shrink-0 mt-0.5 ${slide.accentText}`}
                           >
                             0{bIdx + 1}.
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-[11.5px] sm:text-[12.5px] font-bold text-slate-100 leading-tight">
+                            <p className="text-[10.5px] font-bold text-slate-100 leading-tight truncate">
                               {lang === 'tr' ? bullet.labelTr : bullet.labelEn}
                             </p>
-                            <p className="text-[10.5px] sm:text-[11.5px] text-slate-400 leading-snug mt-0.5">
+                            <p className="text-[9.5px] text-slate-400 leading-snug line-clamp-2 mt-0.5">
                               {lang === 'tr' ? bullet.detailTr : bullet.detailEn}
                             </p>
                           </div>
@@ -674,7 +674,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({ onClose }) => {
         </div>
 
         {/* Bottom Carousel Navigation Bar */}
-        <div className="flex-shrink-0 flex items-center justify-between gap-2 px-3.5 py-2 sm:px-5 sm:py-2.5 border-t border-white/10 bg-[#101720]">
+        <div className="flex-shrink-0 flex items-center justify-between gap-2 px-3 py-1.5 sm:px-4 border-t border-white/10 bg-[#101720]">
           <button
             type="button"
             disabled={isFirst}

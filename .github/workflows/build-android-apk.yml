@@ -50,8 +50,8 @@ jobs:
           VITE_ADMOB_MODE: 'test'
           VITE_ADMOB_TESTING: 'true'
           VITE_IAP_REMOVE_ADS_PRODUCT_ID: ${{ vars.VITE_IAP_REMOVE_ADS_PRODUCT_ID || 'remove_ads' }}
-          VITE_IAP_REMOVE_ADS_PRICE_TR: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_TR || '49,99 TL' }}
-          VITE_IAP_REMOVE_ADS_PRICE_EN: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_EN || '$2.99' }}
+          VITE_IAP_REMOVE_ADS_PRICE_TR: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_TR || '49,99 ₺' }}
+          VITE_IAP_REMOVE_ADS_PRICE_EN: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_EN || '$1.99' }}
         run: npm run build
 
       - name: Install Capacitor CLI & Android platform
@@ -63,11 +63,13 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
-          echo "=== Verifying AdMob & Google Play Billing native plugin linking ==="
+          echo "=== Verifying AdMob, Google Play Billing & Preferences Auto Backup native plugin linking ==="
           grep -i "admob" android/capacitor.settings.gradle
           grep -i "AdMob" android/app/src/main/assets/capacitor.plugins.json
           grep -i "native-purchases" android/capacitor.settings.gradle
           grep -i "NativePurchases" android/app/src/main/assets/capacitor.plugins.json
+          grep -i "preferences" android/capacitor.settings.gradle
+          grep -i "Preferences" android/app/src/main/assets/capacitor.plugins.json
           grep -q "com.android.billingclient:billing" node_modules/@capgo/native-purchases/android/build.gradle
 
       - name: Configure Landscape Fullscreen, Store Icons, AdMob & Billing Manifest, and Version Stamping
@@ -78,8 +80,36 @@ jobs:
           import glob, os, re
           import xml.etree.ElementTree as ET
 
-          # 1. Patch AndroidManifest.xml for sensorLandscape, INTERNET / ACCESS_NETWORK_STATE / AD_ID / BILLING permissions,
-          #    game category & Google AdMob APPLICATION_ID (Test App ID for Debug APK)
+          # 1. Create Android Auto Backup rules XML files (backing up @capacitor/preferences -> CapacitorStorage.xml)
+          xml_dir = "android/app/src/main/res/xml"
+          os.makedirs(xml_dir, exist_ok=True)
+          backup_rules_path = os.path.join(xml_dir, "backup_rules.xml")
+          data_extraction_rules_path = os.path.join(xml_dir, "data_extraction_rules.xml")
+          backup_rules_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<full-backup-content>\n'
+              '    <include domain="sharedpref" path="CapacitorStorage.xml"/>\n'
+              '</full-backup-content>\n'
+          )
+          data_extraction_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<data-extraction-rules>\n'
+              '    <cloud-backup>\n'
+              '        <include domain="sharedpref" path="CapacitorStorage.xml"/>\n'
+              '    </cloud-backup>\n'
+              '    <device-transfer>\n'
+              '        <include domain="sharedpref" path="CapacitorStorage.xml"/>\n'
+              '    </device-transfer>\n'
+              '</data-extraction-rules>\n'
+          )
+          open(backup_rules_path, "w", encoding="utf-8").write(backup_rules_xml)
+          open(data_extraction_rules_path, "w", encoding="utf-8").write(data_extraction_xml)
+          ET.parse(backup_rules_path)
+          ET.parse(data_extraction_rules_path)
+          print("Generated backup_rules.xml & data_extraction_rules.xml for CapacitorStorage.xml OK")
+
+          # 2. Patch AndroidManifest.xml for sensorLandscape, INTERNET / ACCESS_NETWORK_STATE / AD_ID / BILLING permissions,
+          #    Android Auto Backup, game category & Google AdMob APPLICATION_ID (Test App ID for Debug APK)
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           app_id = os.environ["ACTIVE_ADMOB_APP_ID"]
           if os.path.exists(manifest_path):
@@ -96,6 +126,18 @@ jobs:
                       txt = txt.replace('<application', f'{perm}\n    <application', 1)
               if 'android:appCategory' not in txt and '<application' in txt:
                   txt = txt.replace('<application', '<application android:appCategory="game"', 1)
+              if re.search(r'android:allowBackup="[^"]*"', txt):
+                  txt = re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="true"', txt, count=1)
+              elif '<application' in txt:
+                  txt = txt.replace('<application', '<application android:allowBackup="true"', 1)
+              if re.search(r'android:fullBackupContent="[^"]*"', txt):
+                  txt = re.sub(r'android:fullBackupContent="[^"]*"', 'android:fullBackupContent="@xml/backup_rules"', txt, count=1)
+              elif '<application' in txt:
+                  txt = txt.replace('<application', '<application android:fullBackupContent="@xml/backup_rules"', 1)
+              if re.search(r'android:dataExtractionRules="[^"]*"', txt):
+                  txt = re.sub(r'android:dataExtractionRules="[^"]*"', 'android:dataExtractionRules="@xml/data_extraction_rules"', txt, count=1)
+              elif '<application' in txt:
+                  txt = txt.replace('<application', '<application android:dataExtractionRules="@xml/data_extraction_rules"', 1)
               if 'android:screenOrientation' not in txt:
                   txt = txt.replace('<activity', '<activity android:screenOrientation="sensorLandscape"', 1)
 
@@ -107,7 +149,7 @@ jobs:
                   txt = txt.replace('</application>', f'    {admob_meta}\n    </application>', 1)
               open(manifest_path, "w", encoding="utf-8").write(txt)
               ET.parse(manifest_path)
-              print(f"Configured AndroidManifest.xml (INTERNET + ACCESS_NETWORK_STATE + AD_ID + BILLING + sensorLandscape + APPLICATION_ID={app_id}) OK")
+              print(f"Configured AndroidManifest.xml (INTERNET + ACCESS_NETWORK_STATE + AD_ID + BILLING + AutoBackup + sensorLandscape + APPLICATION_ID={app_id}) OK")
 
           # 2. Patch res/values/styles.xml for dark edge-to-edge fullscreen & notch cutout coverage
           styles_path = "android/app/src/main/res/values/styles.xml"
@@ -319,8 +361,8 @@ jobs:
           VITE_ADMOB_TESTING: 'false'
           VITE_ADMOB_ANDROID_BANNER: ${{ secrets.VITE_ADMOB_ANDROID_BANNER || '' }}
           VITE_IAP_REMOVE_ADS_PRODUCT_ID: ${{ vars.VITE_IAP_REMOVE_ADS_PRODUCT_ID || 'remove_ads' }}
-          VITE_IAP_REMOVE_ADS_PRICE_TR: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_TR || '49,99 TL' }}
-          VITE_IAP_REMOVE_ADS_PRICE_EN: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_EN || '$2.99' }}
+          VITE_IAP_REMOVE_ADS_PRICE_TR: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_TR || '49,99 ₺' }}
+          VITE_IAP_REMOVE_ADS_PRICE_EN: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_EN || '$1.99' }}
           ACTIVE_ADMOB_APP_ID: ${{ env.ADMOB_PROD_APP_ID }}
         run: |
           if [ "${VITE_ADMOB_MODE}" != "production" ] || [ "${VITE_ADMOB_TESTING}" != "false" ]; then
@@ -364,9 +406,11 @@ jobs:
               txt = txt.replace('</application>', f'    {admob_meta}\n    </application>', 1)
           open(manifest_path, "w", encoding="utf-8").write(txt)
 
-          # Hard gates: verify final AndroidManifest.xml has live production App ID AND Google Play BILLING permission
+          # Hard gates: verify final AndroidManifest.xml has live production App ID, BILLING permission, AND Auto Backup rules
           final_txt = open(manifest_path, encoding="utf-8").read()
           ET.parse(manifest_path)
+          ET.parse("android/app/src/main/res/xml/backup_rules.xml")
+          ET.parse("android/app/src/main/res/xml/data_extraction_rules.xml")
           if "3940256099942544" in final_txt:
               print("ERROR: Google Test AdMob App ID still present in AndroidManifest.xml!", file=sys.stderr)
               sys.exit(1)
@@ -376,12 +420,23 @@ jobs:
           if 'com.android.vending.BILLING' not in final_txt:
               print("ERROR: com.android.vending.BILLING permission missing from AndroidManifest.xml!", file=sys.stderr)
               sys.exit(1)
-          print(f"Verified AndroidManifest.xml STRICT PRODUCTION APPLICATION_ID={app_id} + com.android.vending.BILLING")
+          if 'android:allowBackup="true"' not in final_txt:
+              print("ERROR: android:allowBackup=\"true\" missing from AndroidManifest.xml!", file=sys.stderr)
+              sys.exit(1)
+          if 'android:fullBackupContent="@xml/backup_rules"' not in final_txt:
+              print("ERROR: android:fullBackupContent missing from AndroidManifest.xml!", file=sys.stderr)
+              sys.exit(1)
+          if 'android:dataExtractionRules="@xml/data_extraction_rules"' not in final_txt:
+              print("ERROR: android:dataExtractionRules missing from AndroidManifest.xml!", file=sys.stderr)
+              sys.exit(1)
+          print(f"Verified AndroidManifest.xml STRICT PRODUCTION APPLICATION_ID={app_id} + com.android.vending.BILLING + AutoBackup")
           PYEOF
           grep -i "APPLICATION_ID" android/app/src/main/AndroidManifest.xml
           grep -i "com.android.vending.BILLING" android/app/src/main/AndroidManifest.xml
+          grep -i "allowBackup" android/app/src/main/AndroidManifest.xml
           grep -i "AdMob" android/app/src/main/assets/capacitor.plugins.json
           grep -i "NativePurchases" android/app/src/main/assets/capacitor.plugins.json
+          grep -i "Preferences" android/app/src/main/assets/capacitor.plugins.json
 
       - name: Build Signed Google Play Release AAB (when Keystore Secrets are configured)
         if: steps.signing_check.outputs.has_keystore == 'true'

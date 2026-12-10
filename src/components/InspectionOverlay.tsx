@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertOctagon, CheckCircle2, Search, Gavel, AlertTriangle, ChevronDown } from 'lucide-react';
+import { AlertOctagon, CheckCircle2, Search, Gavel, AlertTriangle } from 'lucide-react';
 import { getLocalizedCategoryLabel, getLocalizedDefect, useLanguage } from '../game/i18n';
 import { InspectionOverlayData } from '../game/types';
 
@@ -104,7 +104,7 @@ export const InspectionOverlay: React.FC<InspectionOverlayProps> = ({
                 pauseAutoDismiss();
               }
             }}
-            className={`relative w-full max-w-[330px] max-h-[84dvh] flex flex-col rounded-xl border p-3 text-center shadow-2xl overflow-hidden cursor-default ${
+            className={`relative w-full max-w-[460px] max-h-[92dvh] flex flex-col rounded-xl border p-2.5 text-center shadow-2xl overflow-hidden cursor-default ${
               phase === 'scanning'
                 ? 'border-amber-400/45 bg-[#151E2A]'
                 : hasDefect
@@ -211,62 +211,62 @@ export const InspectionOverlay: React.FC<InspectionOverlayProps> = ({
                   )}
                 </motion.div>
 
-                {/* Scrollable Full Defect List — guarantees every discovered fault is readable */}
+                {/* Zero-Scroll Landscape Defect Grid */}
                 <div
-                  onScroll={pauseAutoDismiss}
                   onTouchStart={pauseAutoDismiss}
-                  className="flex-1 min-h-0 max-h-[30dvh] sm:max-h-[180px] overflow-y-auto pasaj-scroll overscroll-contain space-y-1 pr-1 text-left mb-2"
+                  className="overflow-hidden text-left mb-1.5 space-y-1"
                 >
                   {isStolenAlert && (
-                    <div className="rounded-lg border border-rose-500/70 bg-rose-950/60 px-2.5 py-1.5 space-y-0.5">
+                    <div className="rounded-lg border border-rose-500/70 bg-rose-950/60 px-2.5 py-1 space-y-0.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-200 min-w-0">
+                        <span className="inline-flex items-center gap-1 text-[10.5px] font-extrabold text-rose-200 min-w-0">
                           <AlertOctagon className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                           <span className="truncate">
                             {bi('BTK Kayıtlarında Çalıntı / Faturasız!', 'BTK Stolen / Unverified Serial!')}
                           </span>
                         </span>
                       </div>
-                      <p className="text-[10px] text-rose-100/90 leading-snug">
+                      <p className="text-[9.5px] text-rose-100/90 leading-snug line-clamp-2">
                         {bi(
-                          'Satın alırsan birkaç gün içinde polis tutanağıyla el konulur ve zarar yazarsın. Reddedip ihbar ederek +İtibar kazan!',
-                          'Buying this triggers a police seizure in a few days. Reject & report it to gain +Reputation!'
+                          'Satın alırsan birkaç gün içinde polis tutanağıyla el konulur. Reddedip ihbar ederek +İtibar kazan!',
+                          'Buying this triggers a police seizure in a few days. Reject & report it for +Reputation!'
                         )}
                       </p>
                     </div>
                   )}
-                  {localizedDefects.map((def, idx) => (
+                  {localizedDefects.length > 0 && (
                     <div
-                      key={def.id}
-                      className="rounded-lg border border-rose-400/35 bg-black/30 px-2.5 py-1.5 space-y-0.5"
+                      className={`grid gap-1 ${
+                        localizedDefects.length > 1 ? 'grid-cols-2' : 'grid-cols-1'
+                      }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-50 min-w-0">
-                          <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
-                          <span className="truncate">{def.name}</span>
-                        </span>
-                        <span className="font-mono text-[9px] font-bold text-rose-300/90 shrink-0">
-                          #{idx + 1}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-rose-100/80 leading-snug">
-                        {def.description}
-                      </p>
+                      {localizedDefects.slice(0, 4).map((def, idx) => (
+                        <div
+                          key={def.id}
+                          className="rounded-lg border border-rose-400/35 bg-black/30 px-2 py-1 space-y-0.5 min-w-0"
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-extrabold text-slate-50 min-w-0">
+                              <AlertTriangle className="w-3 h-3 text-rose-400 shrink-0" />
+                              <span className="truncate">{def.name}</span>
+                            </span>
+                            <span className="font-mono text-[8.5px] font-bold text-rose-300/90 shrink-0">
+                              #{idx + 1}
+                            </span>
+                          </div>
+                          <p className="text-[9.5px] text-rose-100/80 leading-snug line-clamp-2">
+                            {def.description}
+                          </p>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  )}
+                  {localizedDefects.length > 4 && (
+                    <div className="text-center text-[9px] font-bold text-rose-300">
+                      +{localizedDefects.length - 4} {bi('ek kusur tespit edildi', 'more faults detected')}
+                    </div>
+                  )}
                 </div>
-
-                {localizedDefects.length > 2 && (
-                  <div className="shrink-0 inline-flex items-center justify-center gap-1 text-[9.5px] font-semibold text-rose-200/75 mb-1">
-                    <ChevronDown className="w-3 h-3 animate-bounce" />
-                    <span>
-                      {bi(
-                        'Tüm kusurları görmek için listeyi kaydırabilirsin',
-                        'Scroll the list to inspect all detected faults'
-                      )}
-                    </span>
-                  </div>
-                )}
 
                 <div className="shrink-0 inline-flex items-center justify-center gap-1 text-[10.5px] font-bold text-amber-300 mb-2">
                   <Gavel className="w-3 h-3 shrink-0" />
