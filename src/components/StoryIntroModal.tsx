@@ -10,7 +10,7 @@ import {
   Store,
   Wrench,
 } from 'lucide-react';
-import { LEGACY_PATH_LIST, STARTING_CASH } from '../game/catalog';
+import { LEGACY_PATH_LIST, STARTING_CASH, STARTING_CASH_EN } from '../game/catalog';
 import { formatTRY } from '../game/engine';
 import { useLanguage } from '../game/i18n';
 import { soundFX } from '../game/sound';
@@ -167,10 +167,12 @@ export const StoryIntroModal: React.FC<StoryIntroModalProps> = ({ onComplete }) 
       ),
       body: bi(
         `Liseden sonra pasajda Cemal Usta’nın yanında 5 yıl piştin. Şimdi cebinde ${formatTRY(
-          STARTING_CASH
+          STARTING_CASH,
+          'tr'
         )} birikimin ve vitrindeki ilk 2. el telefonunla kendi dükkânını açıyorsun. Önce al-sat ve tamirle başla; kazandıkça toptancı, aksesuar ve bayiliklerin kapısı tek tek açılacak.`,
         `After five years apprenticing under Master Cemal, you are opening your own stall with ${formatTRY(
-          STARTING_CASH
+          STARTING_CASH_EN,
+          'en'
         )} in savings and your first pre-owned phone. Start clean with buying, repairing, and flipping—wholesale, accessories, and dealerships unlock as you grow.`
       ),
       quote: bi(

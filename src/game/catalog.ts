@@ -140,6 +140,7 @@ export const SHOP_BACKDROP_IMAGE = SHOP_TIERS[1].backdropPath;
 export const VICTORY_CASH_GOAL = 5000000;
 export const VICTORY_REPUTATION_GOAL = 4.8;
 export const STARTING_CASH = 14000;
+export const STARTING_CASH_EN = 30000; // $750 at 1 USD = 40 TRY display conversion
 
 // 23-YEAR-OLD ORIGIN LEGACY PATHS
 export const LEGACY_PATHS: Record<LegacyPathId, LegacyPathInfo> = {

@@ -380,7 +380,7 @@ export function getLocalizedUpgrade(id: UpgradeId, lang: Language): ShopUpgrade 
     spare_parts_license: {
       name: 'Spare Parts Wholesale License',
       benefitText: 'Unlocks the Wholesale Spare Parts page with 15% off 5-packs!',
-      summary: 'Unlock bulk ordering for OEM screens, batteries & board kits to repair for 0 ₺ part cost.',
+      summary: 'Unlock bulk ordering for OEM screens, batteries & board kits to repair for $0 part cost.',
     },
     accessory_license: {
       name: 'Accessory Rack & Wholesale License',
@@ -625,7 +625,7 @@ export function getLocalizedMuseumItem(id: MuseumItemId, lang: Language): Museum
       story: 'Dropped four stories into wet concrete, cracked the slab, not a scratch on the shell — still sitting at 48% battery since 2003.',
       fullHistory:
         'Rescued from a retired technician’s iron safe complete with its original thick-pin charger. Legend says it tumbled four stories onto a construction slab, cracked the concrete, snapped right back together, and resumed a Snake high score. Two bars of charge remain — veterans swear it hides a mini nuclear cell.',
-      collectorPerk: 'Sparks counter nostalgia · +20 Prestige · +1,200 ₺/day showcase draw',
+      collectorPerk: 'Sparks counter nostalgia · +20 Prestige · +$30/day showcase draw',
     },
     eriksun_t28: {
       name: 'Erixon K28 Active Flip',
@@ -634,7 +634,7 @@ export function getLocalizedMuseumItem(id: MuseumItemId, lang: Language): Museum
       story: 'Iconic side-button spring flip whose crisp "snap" turned every café head in 1999. Its previous owner built thumb muscles just flipping it.',
       fullHistory:
         'Weighing just 83 grams with a magnesium frame, the K28 was a pocket marvel in 1999. Found in a mysterious watchmaker’s drawer, its call log still holds only two missed calls: "Mr. X" and "Under the Bridge at 12:00". The spring flip still clicks like day one.',
-      collectorPerk: 'Attracts vintage collectors · +30 Prestige · +2,600 ₺/day showcase income',
+      collectorPerk: 'Attracts vintage collectors · +30 Prestige · +$65/day showcase income',
     },
     motorazr_v3: {
       name: 'RazorFlip F3 Razor-Thin',
@@ -643,7 +643,7 @@ export function getLocalizedMuseumItem(id: MuseumItemId, lang: Language): Museum
       story: 'Nothing beats slamming a flip phone shut mid-argument. Its sapphire laser-etched keypad lights up the whole shop after dark!',
       fullHistory:
         'At 13.9 mm thin in 2004, critics couldn’t believe a real phone could look like precision jewelry. Acquired from a former film producer’s estate, it still hides draft SMS lines from an unreleased 2005 action thriller. Under glass, its glowing blue keypad steals the show.',
-      collectorPerk: 'Design & influencer magnet · +45 Prestige · +4,800 ₺/day gallery draw',
+      collectorPerk: 'Design & influencer magnet · +45 Prestige · +$120/day gallery draw',
     },
     blakberi_bold: {
       name: 'BeriBold Q-Keyboard Executive',
@@ -652,7 +652,7 @@ export function getLocalizedMuseumItem(id: MuseumItemId, lang: Language): Museum
       story: 'That blinking red LED spiked blood pressure across every office tower in 2008. Rumor says its former CEO typed encrypted office messages in his sleep.',
       fullHistory:
         'Symbol of million-dollar deals in 2008, complete with sculpted QWERTY keys and stitched leatherette back. Sourced from a retired bank director’s vault; its trackball glides so smoothly locals joke it still checks stock quotes at midnight.',
-      collectorPerk: 'Executive VIP trust · +65 Prestige · +8,500 ₺/day prestige bonus',
+      collectorPerk: 'Executive VIP trust · +65 Prestige · +$213/day prestige bonus',
     },
     aphone_2g: {
       name: 'aPhone 2G First Edition (Sealed)',
@@ -661,7 +661,7 @@ export function getLocalizedMuseumItem(id: MuseumItemId, lang: Language): Museum
       story: 'In 2007 a collector swore "this box will buy an apartment one day" and locked it away unopened — he was right, and now it crowns your vitrine!',
       fullHistory:
         'From the historic June 29, 2007 first-500 production run, this 8 GB original still wears its unbroken factory cellophane wrap. Placing this legendary sealed centerpiece under glass elevates your store into the city’s most talked-about GSM landmark.',
-      collectorPerk: 'Citywide museum landmark · +110 Prestige · +16,500 ₺/day',
+      collectorPerk: 'Citywide museum landmark · +110 Prestige · +$413/day',
     },
   };
   return { ...base, ...(enMap[id] ?? {}) };
@@ -747,19 +747,19 @@ export function getLocalizedLevelPerk(level: number, lang: Language): LevelPerk 
     },
     2: {
       title: 'Upgrades, Accessory License & First Staff',
-      description: 'Unlocks Upgrades & Supply tabs! Buy the 18,000 ₺ Accessory License, hire Emre & add decor.',
+      description: 'Unlocks Upgrades & Supply tabs! Buy the $450 Accessory License, hire Emre & add decor.',
     },
     3: {
       title: 'Corner Store (Tier 2) + Car Mount + -10% Parts',
-      description: 'Unlocks Corner Tech Shop (85,000 ₺), Car Mount, 4K Security Radar & 10% repair part discount.',
+      description: 'Unlocks Corner Tech Shop ($2,125), Car Mount, 4K Security Radar & 10% repair part discount.',
     },
     4: {
       title: 'Sealed Dealership License + Market & Bank',
-      description: 'Unlocks Market tab (Classifieds, Auctions, Bank, Branches), 65,000 ₺ Sealed License & Zeynep!',
+      description: 'Unlocks Market tab (Classifieds, Auctions, Bank, Branches), $1,625 Sealed License & Zeynep!',
     },
     5: {
       title: 'High-Street Hub + Master Hasan + Espresso',
-      description: 'Unlocks High-Street GSM Hub (240,000 ₺), Master Hasan, Powerbank, Laser Machine & Espresso Bar!',
+      description: 'Unlocks High-Street GSM Hub ($6,000), Master Hasan, Powerbank, Laser Machine & Espresso Bar!',
     },
     6: {
       title: 'ANC Earbuds + Luxury Import + 1% POS',
@@ -767,7 +767,7 @@ export function getLocalizedLevelPerk(level: number, lang: Language): LevelPerk 
     },
     7: {
       title: 'Regional Showroom + CPA + -4% Wholesale',
-      description: 'Unlocks Regional Showroom (650,000 ₺), CPA Selma, Barcode POS & extra 4% dealer discount.',
+      description: 'Unlocks Regional Showroom ($16,250), CPA Selma, Barcode POS & extra 4% dealer discount.',
     },
     8: {
       title: 'Streak Master (x1.5) + Clean Room & CRM',
@@ -775,11 +775,11 @@ export function getLocalizedLevelPerk(level: number, lang: Language): LevelPerk 
     },
     9: {
       title: 'Mall Flagship + VIP Concierge + City Legend',
-      description: 'Unlocks Mall Flagship (1.6M ₺), VIP Desk, Boss Suit & +6% permanent buyer budget boost!',
+      description: 'Unlocks Mall Flagship ($40K), VIP Desk, Boss Suit & +6% permanent buyer budget boost!',
     },
     10: {
       title: 'GSM Plaza Empire (Grandmaster Peak)',
-      description: 'Unlocks GSM Plaza HQ (4.0M ₺), extra -4% distributor discount & +1 extra daily customer!',
+      description: 'Unlocks GSM Plaza HQ ($100K), extra -4% distributor discount & +1 extra daily customer!',
     },
   };
   return { ...base, ...(enMap[level] ?? {}) };
@@ -813,7 +813,7 @@ export function getLocalizedStoryChapter(ch: StoryChapter, lang: Language): Stor
       title: 'Chapter 3: The Accessory Rack',
       subtitle: 'Tempered glass, cases & chargers keep cash flowing',
       narrative:
-        'Buy the 45,000 ₺ Accessory License to swing open wholesale doors! Bundle accessories with phone sales and keep your rack stocked for daily passive cash.',
+        'Buy the $1,125 Accessory License to swing open wholesale doors! Bundle accessories with phone sales and keep your rack stocked for daily passive cash.',
       mentorNote:
         'Master Cemal: "Phones bring the glory, kid, but cases and screen protectors always pay the rent. Never let the rack run dry!"',
       objectiveText: 'Sell a total of 35 phone accessories',
@@ -831,7 +831,7 @@ export function getLocalizedStoryChapter(ch: StoryChapter, lang: Language): Stor
       title: 'Chapter 5: Sealed-Box Dealership',
       subtitle: 'Step beyond 2nd-hand into official factory-sealed stock',
       narrative:
-        'Purchase the 220,000 ₺ Official Dealership License to stock 24-month warranty sealed phones directly from distributors and elevate your showcase.',
+        'Purchase the $5,500 Official Dealership License to stock 24-month warranty sealed phones directly from distributors and elevate your showcase.',
       mentorNote:
         'Master Cemal: "Factory-sealed boxes build instant credibility. Bundle a case and fast charger alongside one and they’ll be customers for life!"',
       objectiveText: 'Sell 12 factory-sealed Brand-New phones from distributors',
@@ -883,12 +883,12 @@ export function getLocalizedStoryChapter(ch: StoryChapter, lang: Language): Stor
     },
     ch_11_plaza_empire: {
       title: 'Chapter 11: Multi-Million GSM Empire',
-      subtitle: 'Crossing 5,000,000 ₺ in cumulative net profit',
+      subtitle: 'Crossing $125,000 in cumulative net profit',
       narrative:
-        'Appraisal, clean-room micro-soldering, customs auctions, branches, and official distribution all firing at once. Surpass 5,000,000 ₺ total career profit!',
+        'Appraisal, clean-room micro-soldering, customs auctions, branches, and official distribution all firing at once. Surpass $125,000 total career profit!',
       mentorNote:
-        'Master Cemal: "You started at 23 in a 12-square-meter stall and now you move millions. There is nothing left I can teach you!"',
-      objectiveText: 'Earn 5,000,000 ₺ in cumulative net career profit',
+        'Master Cemal: "You started at 23 in a 12-square-meter stall and now you run an empire. There is nothing left I can teach you!"',
+      objectiveText: 'Earn $125,000 in cumulative net career profit',
     },
     ch_12_prestige_legend: {
       title: 'Chapter 12: Eternal Merchant Legacy',
@@ -915,7 +915,7 @@ export function getLocalizedMilestone(m: CareerMilestone, lang: Language): Caree
     ms_acc_king: { title: 'Accessory Rack Master (45)', description: 'After unlocking your Accessory License, sell a total of 45 accessories.' },
     ms_collector_8: { title: 'Model Catalog Explorer (12)', description: 'Discover and handle 12 different phone models in your career.' },
     ms_equip_6: { title: 'Equipped Workshop (6 Gear)', description: 'Install 6 different Equipment or License upgrades in your shop.' },
-    ms_profit_60k: { title: 'Golden Counter (200K ₺ Profit)', description: 'Earn 200,000 ₺ in cumulative net trading profit.' },
+    ms_profit_60k: { title: 'Golden Counter ($5K Profit)', description: 'Earn $5,000 in cumulative net trading profit.' },
     ms_defect_20: { title: 'Detective Legend (40 Defects)', description: 'Expose 40 hidden defects to bust shady seller bluffs.' },
     ms_repair_15: { title: 'Head Technical Service (30)', description: 'Bring 30 faulty smartphones back to life in your workshop or express desk.' },
     ms_brand_new_dealer: { title: 'Authorized Sealed Dealer (10)', description: 'Sell 10 factory-sealed brand-new phones with your Dealership License.' },
@@ -926,7 +926,7 @@ export function getLocalizedMilestone(m: CareerMilestone, lang: Language): Caree
     ms_acc_80: { title: 'Accessory Powerhouse (160)', description: 'Sell a cumulative total of 160 cases, protectors, chargers & earbuds.' },
     ms_loan_cleared_1: { title: 'Debt-Free Merchant (1 Loan)', description: 'Pay off a commercial bank loan completely to clear your debt.' },
     ms_collector_24: { title: 'Encopedic Catalog (24 Models)', description: 'Discover 24 distinct smartphone models across your career.' },
-    ms_profit_350k: { title: 'Regional Capital (1M ₺ Profit)', description: 'Reach 1,000,000 ₺ in cumulative net trading profit.' },
+    ms_profit_350k: { title: 'Regional Capital ($25K Profit)', description: 'Reach $25,000 in cumulative net trading profit.' },
     ms_branches_2: { title: 'Chain Founder (2 Branches)', description: 'Operate 2 active city branches simultaneously.' },
     ms_museum_3: { title: 'GSM Historian (3 Relics)', description: 'Add 3 rare vintage collector phones to your GSM Museum.' },
     ms_brand_new_15: { title: 'Official Distributor Leader (30)', description: 'Close 30 factory-sealed brand-new smartphone sales.' },
@@ -936,7 +936,7 @@ export function getLocalizedMilestone(m: CareerMilestone, lang: Language): Caree
     ms_equip_14: { title: 'Full Automation Hub (14 Gear)', description: 'Install 14 Equipment & License upgrades across your shop.' },
     ms_tea_host_100: { title: 'Patron of the Tea House (100)', description: 'Serve 100 cups of Turkish tea to win hearts across the arcade.' },
     ms_acc_400: { title: 'Wholesale Accessory King (400)', description: 'Sell 400 total accessories across counter & passive shelves!' },
-    ms_profit_1m: { title: 'Millionaire Dealer (3.5M ₺)', description: 'Cross 3,500,000 ₺ in cumulative net career profit!' },
+    ms_profit_1m: { title: 'Master Dealer ($87.5K Profit)', description: 'Cross $87,500 in cumulative net career profit!' },
     ms_tier5_flagship: { title: 'Mall Flagship Vision', description: 'Open your Tier 5 Mall Flagship store to enter the big leagues!' },
     ms_brand_new_80: { title: 'Regional Distributor (80)', description: 'Sell 80 factory-sealed brand-new devices from distributors.' },
     ms_day_75: { title: 'Pillar of the Industry (Day 75)', description: 'Lead your GSM business strong all the way to Day 75.' },
@@ -946,7 +946,7 @@ export function getLocalizedMilestone(m: CareerMilestone, lang: Language): Caree
     ms_tier6_plaza: { title: 'Grand GSM Plaza HQ (Tier 6)', description: 'Unlock the ultimate Tier 6 GSM Plaza headquarters!' },
     ms_equip_all: { title: 'Complete Tech Arsenal (20/20)', description: 'Install all 20 equipment and business license upgrades!' },
     ms_sales_350: { title: 'National Phone Baron (350)', description: 'Break records with 350 career smartphone sales!' },
-    ms_profit_10m: { title: 'GSM Empire (12M ₺ Profit)', description: 'Surpass 12,000,000 ₺ in cumulative net career profit!' },
+    ms_profit_10m: { title: 'GSM Empire ($300K Profit)', description: 'Surpass $300,000 in cumulative net career profit!' },
     ms_prestige_3: { title: 'Eternal Arcade Legend (P3)', description: 'Ascend to Prestige Cycle 3 (P3) for eternal merchant glory!' },
     ms_models_16: { title: 'Model Collector (16 Models)', description: 'Handle 16 distinct smartphone models across your counter!' },
     ms_repairs_150: { title: 'City Chief Technician (150 Repairs)', description: 'Successfully repair 150 smartphone faults in your workshop!' },
@@ -976,13 +976,13 @@ export function getLocalizedAchievement(a: StoreAchievementSpec, lang: Language)
 export function getLocalizedEarningsBadge(b: EarningsBadgeSpec, lang: Language): EarningsBadgeSpec {
   if (lang === 'tr') return b;
   const enMap: Record<string, { title: string; subtitle: string }> = {
-    earn_10k: { title: '10K Tradesman', subtitle: '10,000 ₺ Total Profit' },
-    earn_25k: { title: '25K Dealer', subtitle: '25,000 ₺ Total Profit' },
-    earn_50k: { title: '50K Store Boss', subtitle: '50,000 ₺ Total Profit' },
-    earn_100k: { title: '100K Tech Tycoon', subtitle: '100,000 ₺ Total Profit' },
-    earn_250k: { title: '250K Market Shark', subtitle: '250,000 ₺ Total Profit' },
-    earn_500k: { title: 'Half-Millionaire', subtitle: '500,000 ₺ Total Profit' },
-    earn_1m: { title: 'GSM Millionaire', subtitle: '1,000,000 ₺ Total Profit' },
+    earn_10k: { title: '$250 Tradesman', subtitle: '$250 Total Profit' },
+    earn_25k: { title: '$625 Dealer', subtitle: '$625 Total Profit' },
+    earn_50k: { title: '$1.25K Store Boss', subtitle: '$1,250 Total Profit' },
+    earn_100k: { title: '$2.5K Tech Tycoon', subtitle: '$2,500 Total Profit' },
+    earn_250k: { title: '$6.25K Market Shark', subtitle: '$6,250 Total Profit' },
+    earn_500k: { title: '$12.5K Mogul', subtitle: '$12,500 Total Profit' },
+    earn_1m: { title: '$25K GSM Legend', subtitle: '$25,000 Total Profit' },
   };
   return { ...b, ...(enMap[b.id] ?? {}) };
 }
@@ -1177,8 +1177,8 @@ export function getLocalizedNews(news: DailyMarketEvent, lang: Language): DailyM
     news_samxung_rally: {
       kicker: 'BRAND RALLY',
       headline: 'Somxung Ultra Zoom Rally in the Arcade!',
-      subheadline: 'Somxung buyers pay top lira for clean displays.',
-      description: 'Somxung devices are trending hard with buyers offering top lira.',
+      subheadline: 'Somxung buyers pay top dollar for clean displays.',
+      description: 'Somxung devices are trending hard with buyers offering top dollar.',
       effectSummary: 'Somxung Market +14%',
       gossipNote: 'If you have a Somxung in workshop, polish and list it today!',
     },
@@ -1316,9 +1316,16 @@ export function localizeDynamicLine(text: string, lang: Language): string {
     return text;
   }
 
-  // Extract any price/numbers to preserve accuracy in localized fallbacks
-  const priceMatch = text.match(/[\d.,]+\s*₺/g);
-  const priceStr = priceMatch ? priceMatch[priceMatch.length - 1] : '';
+  // Extract any price/numbers (either already USD "$350" or legacy saved TRY "14.000 ₺")
+  const priceMatch = text.match(/\$[\d,]+|[\d.,]+\s*₺/g);
+  let priceStr = priceMatch ? priceMatch[priceMatch.length - 1] : '';
+  if (priceStr && priceStr.includes('₺')) {
+    const rawNum = Number(priceStr.replace(/[^\d]/g, ''));
+    if (Number.isFinite(rawNum) && rawNum > 0) {
+      const usd = rawNum / 40 < 1 ? 1 : Math.round(rawNum / 40);
+      priceStr = `$${usd.toLocaleString('en-US')}`;
+    }
+  }
 
   if (/el sıkıştık|hayırlı olsun|tamamdır.*anlaştık|anlaştık!/i.test(text)) {
     return priceStr

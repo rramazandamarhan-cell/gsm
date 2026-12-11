@@ -51,7 +51,7 @@ jobs:
           VITE_ADMOB_TESTING: 'true'
           VITE_IAP_REMOVE_ADS_PRODUCT_ID: ${{ vars.VITE_IAP_REMOVE_ADS_PRODUCT_ID || 'remove_ads' }}
           VITE_IAP_REMOVE_ADS_PRICE_TR: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_TR || '49,99 ₺' }}
-          VITE_IAP_REMOVE_ADS_PRICE_EN: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_EN || '$1.99' }}
+          VITE_IAP_REMOVE_ADS_PRICE_EN: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_EN || '$2.99' }}
         run: npm run build
 
       - name: Install Capacitor CLI & Android platform
@@ -363,7 +363,7 @@ jobs:
           VITE_ADMOB_ANDROID_BANNER: ${{ secrets.VITE_ADMOB_ANDROID_BANNER || '' }}
           VITE_IAP_REMOVE_ADS_PRODUCT_ID: ${{ vars.VITE_IAP_REMOVE_ADS_PRODUCT_ID || 'remove_ads' }}
           VITE_IAP_REMOVE_ADS_PRICE_TR: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_TR || '49,99 ₺' }}
-          VITE_IAP_REMOVE_ADS_PRICE_EN: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_EN || '$1.99' }}
+          VITE_IAP_REMOVE_ADS_PRICE_EN: ${{ vars.VITE_IAP_REMOVE_ADS_PRICE_EN || '$2.99' }}
           ACTIVE_ADMOB_APP_ID: ${{ env.ADMOB_PROD_APP_ID }}
         run: |
           if [ "${VITE_ADMOB_MODE}" != "production" ] || [ "${VITE_ADMOB_TESTING}" != "false" ]; then

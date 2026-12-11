@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
-import { formatTRY } from '../game/engine';
+import { formatCompactCurrency, formatTRY } from '../game/engine';
+import { useLanguage } from '../game/i18n';
 import { DayFinancials, DayHistoryEntry } from '../game/types';
 
 interface DayAnalyticsChartProps {
@@ -20,6 +21,7 @@ export const DayAnalyticsChart: React.FC<DayAnalyticsChartProps> = ({
   history,
   todayStats,
 }) => {
+  const { lang, bi } = useLanguage();
   const [mode, setMode] = useState<ChartMode>('FINANCE');
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const mainSvgRef = useRef<SVGSVGElement | null>(null);
@@ -363,7 +365,7 @@ export const DayAnalyticsChart: React.FC<DayAnalyticsChartProps> = ({
       .attr('fill', '#94A3B8')
       .attr('font-size', '9px')
       .attr('font-family', 'Plus Jakarta Sans, sans-serif')
-      .text('GÜN GELİRİ');
+      .text(bi('GÜN GELİRİ', 'DAY REVENUE'));
 
     g.append('text')
       .attr('text-anchor', 'middle')
@@ -372,8 +374,8 @@ export const DayAnalyticsChart: React.FC<DayAnalyticsChartProps> = ({
       .attr('font-size', '12px')
       .attr('font-weight', '700')
       .attr('font-family', 'JetBrains Mono, monospace')
-      .text(totalTurnover >= 1000 ? `${(totalTurnover / 1000).toFixed(1)}k ₺` : `${totalTurnover} ₺`);
-  }, [todayStats]);
+      .text(formatCompactCurrency(totalTurnover, lang));
+  }, [todayStats, lang, bi]);
 
   return (
     <div className="rounded-xl border border-white/10 bg-[#111722] p-4">

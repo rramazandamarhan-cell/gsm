@@ -2,6 +2,7 @@
 // Dynamically evaluates live shop conditions at morning start (high debt, high prestige,
 // rival conflict, cash empire, or staff crisis) and launches multi-day story arcs.
 
+import { formatTRY } from './engine';
 import {
   EsnafDramaChoiceSpec,
   EsnafDramaObjectiveKind,
@@ -46,7 +47,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Onurlu Direniş · 3 Günde 3 Satış',
         labelEn: 'Stand Firm · Sell 3 Phones in 3 Days',
         descTr: 'Başarırsan toplam borcunun %45’i silinir + 8.500 ₺ destek ve +0.35★ itibar!',
-        descEn: 'Success wipes 45% of loan debt + 8,500 ₺ relief & +0.35★ rep!',
+        descEn: 'Success wipes 45% of loan debt + $213 relief & +0.35★ rep!',
         riskTagTr: '3 Günlük Kader Görevi',
         riskTagEn: '3-Day Fate Quest',
         tone: 'heroic',
@@ -79,7 +80,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Atölye Seferberliği · 3 Günde 2 Tamir',
         labelEn: 'Workshop Sprint · Repair 2 Devices',
         descTr: 'Başarırsan borcunun %35’i silinir + 6.500 ₺ nakit ve +0.25★ itibar.',
-        descEn: 'Success cuts 35% of loan debt + 6,500 ₺ cash & +0.25★ rep.',
+        descEn: 'Success cuts 35% of loan debt + $163 cash & +0.25★ rep.',
         riskTagTr: '3 Günlük Kader Görevi',
         riskTagEn: '3-Day Fate Quest',
         tone: 'pragmatic',
@@ -111,7 +112,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Acil Uzlaşma · Peşin Kapat',
         labelEn: 'Emergency Settlement · Pay Now',
         descTr: 'Anında -2.000 ₺ öde, borçların %20’sini bugün düşür (görev yok, -0.10★).',
-        descEn: 'Pay -2,000 ₺ now to cut 20% of debt immediately (-0.10★).',
+        descEn: 'Pay -$50 now to cut 20% of debt immediately (-0.10★).',
         riskTagTr: 'Anında Karar',
         riskTagEn: 'Instant Decision',
         tone: 'risky',
@@ -141,7 +142,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Canlı Yayına Çık · 3 Günde 4 Satış',
         labelEn: 'Go Live · Close 4 Sales in 3 Days',
         descTr: 'Başarırsan +22.000 ₺ sponsorluk, +0.40★ ve rakibin pazar payı -%18 çöker!',
-        descEn: 'Success pays +22,000 ₺ sponsorship, +0.40★ & -18% rival share!',
+        descEn: 'Success pays +$550 sponsorship, +0.40★ & -18% rival share!',
         riskTagTr: '3 Günlük Kader Görevi',
         riskTagEn: '3-Day Fate Quest',
         tone: 'heroic',
@@ -175,7 +176,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Ustalık Şovu · 3 Günde 3 Tamir',
         labelEn: 'Repair Showcase · Fix 3 Devices',
         descTr: 'Başarırsan +18.000 ₺, +0.35★ itibar ve rakip payı -%12 düşer.',
-        descEn: 'Success awards +18,000 ₺, +0.35★ rep & -12% rival share.',
+        descEn: 'Success awards +$450, +0.35★ rep & -12% rival share.',
         riskTagTr: '3 Günlük Kader Görevi',
         riskTagEn: '3-Day Fate Quest',
         tone: 'pragmatic',
@@ -190,7 +191,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
           successDescTr:
             'Mikro lehim şovun izleyenleri büyüledi! +18.000 ₺ sponsorluk ve dev prestij kazandın.',
           successDescEn:
-            'Your live micro-soldering wowed viewers for +18,000 ₺ and massive prestige!',
+            'Your live micro-soldering wowed viewers for +$450 and massive prestige!',
           successCashDelta: 18000,
           successRepDelta: 0.35,
           successRivalShareDelta: -12,
@@ -207,7 +208,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Mütevazı Kal · Kamerasız Devam',
         labelEn: 'Stay Humble · Decline Cameras',
         descTr: 'Risk alma: mahalle esnafının takdirini kazan (+2.500 ₺, +0.10★).',
-        descEn: 'Play it safe and earn local respect (+2,500 ₺, +0.10★).',
+        descEn: 'Play it safe and earn local respect (+$63, +0.10★).',
         riskTagTr: 'Güvenli Seçim',
         riskTagEn: 'Safe Choice',
         tone: 'risky',
@@ -236,7 +237,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Gönül Alma Seferberliği · 4 Çay İkramı',
         labelEn: 'Hospitality Blitz · Serve 4 Teas',
         descTr: '3 günde 4 müşteriye çay ikram et → İftira geri teper! Kerim -%20 pay, +11.000 ₺, +0.35★.',
-        descEn: 'Serve 4 teas in 3 days → Rumor backfires! Rival -20% share, +11,000 ₺, +0.35★.',
+        descEn: 'Serve 4 teas in 3 days → Rumor backfires! Rival -20% share, +$275, +0.35★.',
         riskTagTr: '3 Günlük Kader Görevi',
         riskTagEn: '3-Day Fate Quest',
         tone: 'heroic',
@@ -269,7 +270,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Satışla Yanıt Ver · 3 Günde 3 Satış',
         labelEn: 'Answer With Sales · Sell 3 Phones',
         descTr: 'Başarırsan +14.000 ₺, +0.30★ ve Kerim’in payı -%15 düşer.',
-        descEn: 'Success awards +14,000 ₺, +0.30★ & -15% rival share.',
+        descEn: 'Success awards +$350, +0.30★ & -15% rival share.',
         riskTagTr: '3 Günlük Kader Görevi',
         riskTagEn: '3-Day Fate Quest',
         tone: 'pragmatic',
@@ -301,7 +302,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Avukat İhtarnamesi · Anında Tekzip',
         labelEn: 'Legal Notice · Instant Retraction',
         descTr: '-4.000 ₺ avukat masrafıyla dedikoduyu bugün sustur (Kerim -%8 pay, +0.15★).',
-        descEn: 'Pay -4,000 ₺ for instant legal retraction (Rival -8%, +0.15★).',
+        descEn: 'Pay -$100 for instant legal retraction (Rival -8%, +0.15★).',
         riskTagTr: 'Anında Karar',
         riskTagEn: 'Instant Decision',
         tone: 'risky',
@@ -329,9 +330,9 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
       {
         id: 'vip_profit_trial',
         labelTr: 'Büyük Kâr İmtihanı · 4 Günde +18.000 ₺ Kâr',
-        labelEn: 'Profit Trial · Earn 18,000 ₺ in 4 Days',
+        labelEn: 'Profit Trial · Earn $450 in 4 Days',
         descTr: 'Başarırsan +30.000 ₺ VIP miras fonu ve +0.45★ dev itibar!',
-        descEn: 'Success awards +30,000 ₺ VIP legacy fund & +0.45★ rep!',
+        descEn: 'Success awards +$750 VIP legacy fund & +0.45★ rep!',
         riskTagTr: '4 Günlük Kader Görevi',
         riskTagEn: '4-Day Fate Quest',
         tone: 'heroic',
@@ -340,13 +341,13 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
           objectiveKind: 'EARN_PROFIT',
           target: 18000,
           objectiveLabelTr: '18.000 ₺ Kâr Elde Et',
-          objectiveLabelEn: 'Earn 18,000 ₺ Profit',
+          objectiveLabelEn: 'Earn $450 Profit',
           successTitleTr: 'Pasajın Yeni Lideri İlan Edildin!',
           successTitleEn: 'Crowned New Leader of the Arcade!',
           successDescTr:
             'Hacı Refik altın kaplama müşteri defterini sana emanet etti! +30.000 ₺ nakit ve +0.45★ itibar kazandın.',
           successDescEn:
-            'Refik entrusted his golden VIP ledger to you along with +30,000 ₺ and +0.45★!',
+            'Refik entrusted his golden VIP ledger to you along with +$750 and +0.45★!',
           successCashDelta: 30000,
           successRepDelta: 0.45,
           successRivalShareDelta: -12,
@@ -363,7 +364,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Zanaat İmtihanı · 3 Günde 3 Tamir',
         labelEn: 'Craft Trial · Repair 3 Devices',
         descTr: 'Başarırsan +20.000 ₺ ve +0.35★ itibar!',
-        descEn: 'Success awards +20,000 ₺ & +0.35★ reputation!',
+        descEn: 'Success awards +$500 & +0.35★ reputation!',
         riskTagTr: '3 Günlük Kader Görevi',
         riskTagEn: '3-Day Fate Quest',
         tone: 'pragmatic',
@@ -377,7 +378,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
           successTitleEn: 'Master Charter & VIP Fund!',
           successDescTr:
             'Hacı Refik atölye disiplinini ayakta alkışladı ve +20.000 ₺ ile seni ödüllendirdi.',
-          successDescEn: 'Refik applauded your bench discipline and gifted +20,000 ₺!',
+          successDescEn: 'Refik applauded your bench discipline and gifted +$500!',
           successCashDelta: 20000,
           successRepDelta: 0.35,
           failTitleTr: 'Zanaat Testi Yetişmedi',
@@ -393,7 +394,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Teşekkür Et · Kendi Yolundan Git',
         labelEn: 'Politely Decline · Stay Independent',
         descTr: 'Hacı Refik’in hayır duasını ve +4.000 ₺ jestini al (+0.10★).',
-        descEn: 'Accept a friendly +4,000 ₺ gift & +0.10★ with zero pressure.',
+        descEn: 'Accept a friendly +$100 gift & +0.10★ with zero pressure.',
         riskTagTr: 'Güvenli Seçim',
         riskTagEn: 'Safe Choice',
         tone: 'risky',
@@ -422,7 +423,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Prim Dağıt & 3 Günde 3 Satış Yap',
         labelEn: 'Bonus Rally · Close 3 Sales in 3 Days',
         descTr: 'Bugün -2.000 ₺ moral primi ver; başarırsan +15.000 ₺ verimlilik patlaması & +0.30★!',
-        descEn: 'Pay -2,000 ₺ morale bonus now; win +15,000 ₺ team surge & +0.30★!',
+        descEn: 'Pay -$50 morale bonus now; win +$375 team surge & +0.30★!',
         riskTagTr: '3 Günlük Kader Görevi',
         riskTagEn: '3-Day Fate Quest',
         tone: 'heroic',
@@ -438,7 +439,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
           successDescTr:
             'Çalışanların "Biz bu tezgahın ailesiyiz!" diyerek AVM teklifini elinin tersiyle itti! +15.000 ₺ motivasyon cirosu!',
           successDescEn:
-            'Your crew turned down the mall offer and sparked a +15,000 ₺ morale boom!',
+            'Your crew turned down the mall offer and sparked a +$375 morale boom!',
           successCashDelta: 15000,
           successRepDelta: 0.3,
           failTitleTr: 'Ekip Morali Düştü',
@@ -454,7 +455,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
         labelTr: 'Omuz Omuza Tamir · 3 Günde 2 Tamir',
         labelEn: 'Shoulder-to-Shoulder · 2 Repairs',
         descTr: 'Ücretsiz karar; 3 günde 2 tamirle ekibi motive et (+12.000 ₺, +0.25★).',
-        descEn: 'No upfront cost; finish 2 repairs in 3 days (+12,000 ₺, +0.25★).',
+        descEn: 'No upfront cost; finish 2 repairs in 3 days (+$300, +0.25★).',
         riskTagTr: '3 Günlük Kader Görevi',
         riskTagEn: '3-Day Fate Quest',
         tone: 'pragmatic',
@@ -468,7 +469,7 @@ export const ESNAF_DRAMA_CATALOG: EsnafDramaTemplate[] = [
           successTitleEn: 'Unbreakable Workshop Bond!',
           successDescTr:
             'Tezgahta omuz omuza çalışınca ekip AVM teklifini reddetti ve +12.000 ₺ ekstra gelir getirdi!',
-          successDescEn: 'Hands-on leadership won their loyalty and +12,000 ₺!',
+          successDescEn: 'Hands-on leadership won their loyalty and +$300!',
           successCashDelta: 12000,
           successRepDelta: 0.25,
           failTitleTr: 'Gergin Hafta',
@@ -585,9 +586,9 @@ function applyDramaEffects(
   if (opts.cashDelta && opts.cashDelta !== 0) {
     nextCash = Math.max(0, nextCash + opts.cashDelta);
     const sign = opts.cashDelta > 0 ? '+' : '-';
-    const absStr = Math.abs(opts.cashDelta).toLocaleString('tr-TR');
-    partsTr.push(`${sign}${absStr} ₺`);
-    partsEn.push(`${sign}${absStr} ₺`);
+    const absAmount = Math.abs(opts.cashDelta);
+    partsTr.push(`${sign}${formatTRY(absAmount, 'tr')}`);
+    partsEn.push(`${sign}${formatTRY(absAmount, 'en')}`);
   }
 
   let nextRep = state.reputation;

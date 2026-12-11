@@ -143,6 +143,7 @@ import {
   evaluatePostPurchaseSurprise,
   evaluateRepairAccident,
   executePrestigeReset,
+  formatFxIndexValue,
   formatTRY,
   generateBrandNewPhone,
   generateCertificateNumber,
@@ -3635,7 +3636,10 @@ export default function App() {
     soundFX.playCashRegister();
     pushFeedback(
       isOnTime
-        ? `+${formatTRY(netDelta)} · ${ticket.ticketCode} Zamanında Teslim (+450₺ Güven Bonusu)!`
+        ? bi(
+            `+${formatTRY(netDelta, 'tr')} · ${ticket.ticketCode} Zamanında Teslim (+450₺ Güven Bonusu)!`,
+            `+${formatTRY(netDelta, 'en')} · ${ticket.ticketCode} On-Time Delivery (+${formatTRY(450, 'en')} Trust Bonus)!`
+          )
         : `+${formatTRY(netDelta)} · ${ticket.ticketCode} Geç Teslim (-%${Math.round(lateDiscountPct * 100)})`,
       isOnTime ? 'positive' : 'amber'
     );
@@ -5045,8 +5049,14 @@ export default function App() {
         Math.abs(fxTick.fxDeltaPct) >= 1.3
           ? [
               fxTick.fxDeltaPct > 0
-                ? `DOLAR KURU YÜKSELDİ: $${fxTick.fxRate.toFixed(2)}₺ (+%${fxTick.fxDeltaPct}) — Vitrindeki telefonların piyasa değeri arttı!`
-                : `DOLAR KURU GERİLEDİ: $${fxTick.fxRate.toFixed(2)}₺ (%${fxTick.fxDeltaPct}) — Toptan ve 2. el stok çekmek için fırsat günü!`,
+                ? bi(
+                    `DOLAR KURU YÜKSELDİ: $${fxTick.fxRate.toFixed(2)}₺ (+%${fxTick.fxDeltaPct}) — Vitrindeki telefonların piyasa değeri arttı!`,
+                    `IMPORT INDEX SURGED: IDX ${formatFxIndexValue(fxTick.fxRate)} (+${fxTick.fxDeltaPct}%) — Showcase phone market values rose!`
+                  )
+                : bi(
+                    `DOLAR KURU GERİLEDİ: $${fxTick.fxRate.toFixed(2)}₺ (%${fxTick.fxDeltaPct}) — Toptan ve 2. el stok çekmek için fırsat günü!`,
+                    `IMPORT INDEX DROPPED: IDX ${formatFxIndexValue(fxTick.fxRate)} (${fxTick.fxDeltaPct}%) — Great day to restock wholesale & used phones!`
+                  ),
             ]
           : [];
       const criticalAlerts = timers.notifications.filter(
@@ -6551,10 +6561,10 @@ export default function App() {
       if (doubled) {
         const ok = await showRewardedAd({
           placement: 'DAILY_STREAK_2X_REWARDED',
-          rewardLabelTr: `Günlük Giriş Ödülü 2x (+${formatTRY(reward.cash * 2)})`,
-          rewardLabelEn: `Daily Login Reward 2x (+${formatTRY(reward.cash * 2)})`,
-          detailTr: `Kısa bir ödüllü reklam izleyerek Gün #${reward.day} giriş ödülünü ${formatTRY(reward.cash)} yerine 2 katına (+${formatTRY(reward.cash * 2)}) çıkarmak istiyor musun?`,
-          detailEn: `Watch a short rewarded ad to double your Day #${reward.day} login bonus from ${formatTRY(reward.cash)} to +${formatTRY(reward.cash * 2)}?`,
+          rewardLabelTr: `Günlük Giriş Ödülü 2x (+${formatTRY(reward.cash * 2, 'tr')})`,
+          rewardLabelEn: `Daily Login Reward 2x (+${formatTRY(reward.cash * 2, 'en')})`,
+          detailTr: `Kısa bir ödüllü reklam izleyerek Gün #${reward.day} giriş ödülünü ${formatTRY(reward.cash, 'tr')} yerine 2 katına (+${formatTRY(reward.cash * 2, 'tr')}) çıkarmak istiyor musun?`,
+          detailEn: `Watch a short rewarded ad to double your Day #${reward.day} login bonus from ${formatTRY(reward.cash, 'en')} to +${formatTRY(reward.cash * 2, 'en')}?`,
           multiplierBadge: '2x GÜNLÜK',
         });
         if (!ok) return;
@@ -8014,7 +8024,13 @@ export default function App() {
   const handleBuyoutRival = () => {
     if (shop.rival.boughtOut || shop.cash < shop.rival.buyoutCost) return;
     soundFX.playDayComplete();
-    pushFeedback('Kurnaz Kerim’in Dükkanını Devraldın (+3.500 ₺/gün)!', 'positive');
+    pushFeedback(
+      bi(
+        'Kurnaz Kerim’in Dükkanını Devraldın (+3.500 ₺/gün)!',
+        `Acquired Cunning Kerim’s Shop (+${formatTRY(3500, 'en')}/day)!`
+      ),
+      'positive'
+    );
     setShop((prev) => {
       const nextState: ShopState = {
         ...prev,
@@ -8557,7 +8573,7 @@ export default function App() {
               <span
                 title={bi(
                   `Döviz Kuru: 1$ = ${fx.toFixed(2)}₺ (İthal cihaz & toptan fiyatları etkiler)`,
-                  `FX Rate: $1 = ${fx.toFixed(2)}₺ (Affects import & wholesale prices)`
+                  `Import Index: IDX ${formatFxIndexValue(fx)} (Baseline 100 · affects import & wholesale prices)`
                 )}
                 className={`hidden xl:inline-flex items-center gap-1 h-[24px] [@media(min-height:560px)]:h-[26px] rounded-md border px-1.5 font-mono text-[9.5px] font-extrabold whitespace-nowrap ${
                   fxUp
@@ -8567,8 +8583,17 @@ export default function App() {
                     : 'border-white/10 bg-[#17202D] text-slate-300'
                 }`}
               >
-                <span>$</span>
-                <span>{fx.toFixed(2)}₺</span>
+                {lang === 'en' ? (
+                  <>
+                    <span className="text-[8px] opacity-75">IDX</span>
+                    <span>{formatFxIndexValue(fx)}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>$</span>
+                    <span>{fx.toFixed(2)}₺</span>
+                  </>
+                )}
               </span>
             );
           })()}

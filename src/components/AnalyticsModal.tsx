@@ -30,6 +30,7 @@ import {
 import { STORE_ACHIEVEMENTS } from '../game/catalog';
 import {
   buildDayHistoryEntry,
+  formatCompactCurrency,
   formatTRY,
   getShopRank,
   getWeekdayInfo,
@@ -58,11 +59,7 @@ interface WeeklyChartDatum {
 }
 
 function formatCompactTRY(value: number): string {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? '-' : '';
-  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}M₺`;
-  if (abs >= 1_000) return `${sign}${Math.round(abs / 1_000)}K₺`;
-  return `${sign}${Math.round(abs)}₺`;
+  return formatCompactCurrency(value);
 }
 
 export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
@@ -588,7 +585,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <span className="w-2.5 h-0.5 bg-emerald-400" />
-                        {bi('Kasa (₺)', 'Cash')}
+                        {bi('Kasa (₺)', 'Cash ($)')}
                       </span>
                     </>
                   )}

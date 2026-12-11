@@ -779,7 +779,7 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
               <p className="text-xs text-slate-400 max-w-md">
                 {bi(
                   'Acil tamir müşterilerinden "Emanet Fişi Kes (Yarın Teslim)" seçeneğiyle cihaz teslim aldığında fişler burada görünür. Ertesi gün müşteri gelmeden tezgâhta onarıp +450₺ güven bonusu kazanabilirsin!',
-                  'When you issue an overnight ticket to Express Repair customers, their devices wait here. Repair them before tomorrow for a +450₺ trust bonus!'
+                  `When you issue an overnight ticket to Express Repair customers, their devices wait here. Repair them before tomorrow for a +${formatTRY(450, 'en')} trust bonus!`
                 )}
               </p>
             </div>
@@ -879,11 +879,11 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
                       {isReady
                         ? bi(
                             'Bu cihaz başarıyla onarıldı ve rafta müşterisini bekliyor. Müşteri fişiyle geldiğinde +450₺ zamanında teslim güven bonusu kazanacaksın!',
-                            'This device is repaired and ready on the shelf. When the customer returns with their ticket, you earn a +450₺ on-time trust bonus!'
+                            `This device is repaired and ready on the shelf. When the customer returns with their ticket, you earn a +${formatTRY(450, 'en')} on-time trust bonus!`
                           )
                         : bi(
                             'Müşteri yarın fişiyle gelmeden önce cihazı tezgâhta onar. Zamanında yetiştirirsen +450₺ güven bonusu ve +0.12★ itibar kazanırsın!',
-                            'Repair this device before tomorrow’s pickup. On-time completion earns a +450₺ trust bonus and +0.12★ reputation!'
+                            `Repair this device before tomorrow’s pickup. On-time completion earns a +${formatTRY(450, 'en')} trust bonus and +0.12★ reputation!`
                           )}
                     </p>
 
@@ -1550,7 +1550,7 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
                 <p className="text-[9.5px] text-slate-400 max-w-xs leading-tight line-clamp-2">
                   {bi(
                     'Telefon yanına kılıf, kırılmaz cam ve şarj kombini takmak için Büyüt veya Toptan sekmesinden Aksesuar Lisansını (45.000 ₺) aç.',
-                    'Unlock the Accessory License (45,000 ₺) in Upgrades or Supply to bundle cases, glass & chargers.'
+                    `Unlock the Accessory License (${formatTRY(45000, 'en')}) in Upgrades or Supply to bundle cases, glass & chargers.`
                   )}
                 </p>
                 <button
@@ -1674,7 +1674,7 @@ export const WorkshopView: React.FC<WorkshopViewProps> = ({
                 type="range"
                 min={minAsk}
                 max={maxAsk}
-                step={250}
+                step={lang === 'en' ? 200 : 250}
                 value={Math.min(maxAsk, Math.max(minAsk, priceDraft))}
                 onChange={(e) => setPriceDraft(Number(e.target.value))}
                 className="pasaj-slider flex-1"

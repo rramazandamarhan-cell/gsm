@@ -1343,7 +1343,7 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
                         } kazan!`,
                         `Lock the needle inside the green zone for ${
                           isExpressJob
-                            ? 'Master Bonus (+1,000 ₺ Tip)'
+                            ? `Master Bonus (+${formatTRY(1000, 'en')} Tip)`
                             : 'Master-Crafted (+12% Value)'
                         }!`
                       )}
@@ -1534,7 +1534,7 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {isExpressJob
-                              ? bi('TEST EDİLDİ · Teslim Et (+250 ₺)', 'QC PASSED · Deliver (+250 ₺)')
+                              ? bi('TEST EDİLDİ · Teslim Et (+250 ₺)', `QC PASSED · Deliver (+${formatTRY(250, 'en')})`)
                               : bi('TEST EDİLDİ · Vitrine Al (+%2)', 'QC PASSED · Complete (+2%)')}
                           </span>
                         </button>
@@ -1549,7 +1549,7 @@ export const MiniRepairModal: React.FC<MiniRepairModalProps> = ({
                     <span>
                       {bi('Parça', 'Parts')}:{' '}
                       <strong className="text-slate-100">
-                        {cost === 0 ? bi('0 ₺ (Stoktan)', '0 ₺ (Stock)') : formatTRY(cost)}
+                        {cost === 0 ? bi('0 ₺ (Stoktan)', '$0 (Stock)') : formatTRY(cost)}
                       </strong>
                       <span className="text-sky-300/80 ml-1">
                         ({lang === 'tr' ? partSpec.shortTr : partSpec.shortEn})

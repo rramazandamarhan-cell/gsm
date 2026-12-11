@@ -506,7 +506,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
                 onClick={() => onInspectClassifiedOnsite(item.id)}
                 className="rounded-lg bg-amber-500/15 border border-amber-400/35 py-1 [@media(min-height:560px)]:py-1.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/25 disabled:opacity-35 cursor-pointer whitespace-nowrap"
               >
-                {bi('Yerinde Bak (250 ₺)', 'Onsite (250 ₺)')}
+                {bi('Yerinde Bak (250 ₺)', `Onsite (${formatTRY(250, 'en')})`)}
               </button>
               <button
                 type="button"
@@ -514,7 +514,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
                 onClick={() => onOrderClassifiedCod(item.id)}
                 className="rounded-lg bg-sky-500/15 border border-sky-400/35 py-1 [@media(min-height:560px)]:py-1.5 text-[10px] font-bold text-sky-200 hover:bg-sky-500/25 disabled:opacity-35 cursor-pointer whitespace-nowrap"
               >
-                {bi('Kapıda Kargo (350 ₺)', 'COD Cargo (350 ₺)')}
+                {bi('Kapıda Kargo (350 ₺)', `COD Cargo (${formatTRY(350, 'en')})`)}
               </button>
             </div>
           ) : (
@@ -1189,7 +1189,7 @@ export const EmpireView: React.FC<EmpireViewProps> = ({
                   className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-400/35 px-2 py-0.5 [@media(min-height:560px)]:py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-500/25 disabled:opacity-35 cursor-pointer whitespace-nowrap"
                 >
                   <Megaphone className="w-3 h-3" />
-                  {bi('Reklam (4.500 ₺)', 'Promo (4.5k)')}
+                  {bi('Reklam (4.500 ₺)', `Promo (${formatTRY(4500, 'en')})`)}
                 </button>
                 <button
                   type="button"

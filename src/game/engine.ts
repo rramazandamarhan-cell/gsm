@@ -40,6 +40,7 @@ import {
   SHOP_TIERS,
   SPARE_PARTS_CATALOG,
   STARTING_CASH,
+  STARTING_CASH_EN,
   STORY_CHAPTERS,
   TEA_REACTIONS,
   TRADE_IN_OPENING_LINES,
@@ -169,8 +170,61 @@ export function roundPrice(amount: number): number {
   return Math.round(amount / 500) * 500;
 }
 
-export function formatTRY(amount: number): string {
+export const USD_DISPLAY_DIVISOR = 40;
+
+export function getStartingCashForLang(
+  lang: 'tr' | 'en' = getCurrentLang()
+): number {
+  return lang === 'en' ? STARTING_CASH_EN : STARTING_CASH;
+}
+
+export function convertTryToDisplayUsd(amount: number): number {
+  if (!Number.isFinite(amount) || amount === 0) return 0;
+  const sign = amount < 0 ? -1 : 1;
+  const absUsd = Math.abs(amount) / USD_DISPLAY_DIVISOR;
+  const rounded = absUsd < 1 ? 1 : Math.round(absUsd);
+  return sign * rounded;
+}
+
+export function formatTRY(amount: number, langOverride?: 'tr' | 'en'): string {
+  const activeLang = langOverride ?? getCurrentLang();
+  if (activeLang === 'en') {
+    const usd = convertTryToDisplayUsd(amount);
+    const absStr = Math.abs(usd).toLocaleString('en-US');
+    return usd < 0 ? `-$${absStr}` : `$${absStr}`;
+  }
   return `${Math.round(amount).toLocaleString('tr-TR')} ₺`;
+}
+
+export function formatCompactCurrency(
+  amount: number,
+  langOverride?: 'tr' | 'en'
+): string {
+  const activeLang = langOverride ?? getCurrentLang();
+  if (activeLang === 'en') {
+    const usd = convertTryToDisplayUsd(amount);
+    const abs = Math.abs(usd);
+    const sign = usd < 0 ? '-' : '';
+    if (abs >= 1_000_000) return `${sign}$${(abs / 1_000_000).toFixed(1)}M`;
+    if (abs >= 1_000) {
+      const k = abs >= 10_000 ? `${Math.round(abs / 1_000)}` : (abs / 1_000).toFixed(1);
+      return `${sign}$${k}K`;
+    }
+    return `${sign}$${Math.round(abs)}`;
+  }
+  const abs = Math.abs(amount);
+  const sign = amount < 0 ? '-' : '';
+  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}M₺`;
+  if (abs >= 1_000) return `${sign}${Math.round(abs / 1_000)}K₺`;
+  return `${sign}${Math.round(abs)}₺`;
+}
+
+export function formatFxIndexValue(fxRate?: number): string {
+  const rate =
+    typeof fxRate === 'number' && Number.isFinite(fxRate) && fxRate > 15
+      ? fxRate
+      : BASE_USD_TRY;
+  return ((rate / BASE_USD_TRY) * 100).toFixed(1);
 }
 
 export function getShopRank(
@@ -6483,8 +6537,8 @@ export function rollDailyCrateReward(state: ShopState): DailyCrateOutcome {
       kind: 'REP_XP',
       titleTr: `+0.15★ İtibar & +120 XP`,
       titleEn: `+0.15★ Rep & +120 XP`,
-      subtitleTr: `Yanında +${formatTRY(cash)} pasaj hediye çekiyle birlikte!`,
-      subtitleEn: `Plus a +${formatTRY(cash)} arcade voucher!`,
+      subtitleTr: `Yanında +${formatTRY(cash, 'tr')} pasaj hediye çekiyle birlikte!`,
+      subtitleEn: `Plus a +${formatTRY(cash, 'en')} arcade voucher!`,
       cash,
       xp: 120,
       rep: 0.15,
@@ -6493,8 +6547,8 @@ export function rollDailyCrateReward(state: ShopState): DailyCrateOutcome {
   const cash = Math.round(((2200 + Math.random() * 2400) * tierScale) / 100) * 100;
   return {
     kind: 'CASH',
-    titleTr: `+${formatTRY(cash)} Kasa Zarfı!`,
-    titleEn: `+${formatTRY(cash)} Cash Envelope!`,
+    titleTr: `+${formatTRY(cash, 'tr')} Kasa Zarfı!`,
+    titleEn: `+${formatTRY(cash, 'en')} Cash Envelope!`,
     subtitleTr: 'Toptancı yıl dönümü kasa desteği doğrudan kasana yattı!',
     subtitleEn: 'Wholesale anniversary cash bonus credited straight to your register!',
     cash,
@@ -6707,7 +6761,7 @@ export function createInitialShopState(): ShopState {
 
   const baseState: ShopState = {
     day: 1,
-    cash: STARTING_CASH,
+    cash: getStartingCashForLang(),
     reputation: 3.0,
     xp: 0,
     level: 1,
@@ -9424,8 +9478,8 @@ export function applyStorePackReward(
     return {
       nextState,
       deliveredPhones: [],
-      summaryTr: `Acil Esnaf Kasası açıldı! +${formatTRY(cashGain)} nakit, 5 yedek parça (2 Ekran, 2 Pil, 1 Anakart) ve +2 Hızlı Kargo Bileti eklendi.`,
-      summaryEn: `Emergency Artisan Crate opened! +${formatTRY(cashGain)} cash, 5 spare parts (2 Screen, 2 Battery, 1 Board) & +2 Fast Cargo Tickets added.`,
+      summaryTr: `Acil Esnaf Kasası açıldı! +${formatTRY(cashGain, 'tr')} nakit, 5 yedek parça (2 Ekran, 2 Pil, 1 Anakart) ve +2 Hızlı Kargo Bileti eklendi.`,
+      summaryEn: `Emergency Artisan Crate opened! +${formatTRY(cashGain, 'en')} cash, 5 spare parts (2 Screen, 2 Battery, 1 Board) & +2 Fast Cargo Tickets added.`,
     };
   }
 
@@ -9573,8 +9627,8 @@ export function applyStorePackReward(
   return {
     nextState,
     deliveredPhones,
-    summaryTr: `👑 Patron / VIP Bayi Paketi aktif! +${formatTRY(cashGain)} sermaye, 3 Amiral Gemisi telefon, kalıcı %8 toptancı indirimi ve Altın VIP Tabela açıldı!`,
-    summaryEn: `👑 Boss / VIP Dealer Pack active! +${formatTRY(cashGain)} capital, 3 Flagship phones, permanent 8% wholesale discount & Gold VIP Sign unlocked!`,
+    summaryTr: `👑 Patron / VIP Bayi Paketi aktif! +${formatTRY(cashGain, 'tr')} sermaye, 3 Amiral Gemisi telefon, kalıcı %8 toptancı indirimi ve Altın VIP Tabela açıldı!`,
+    summaryEn: `👑 Boss / VIP Dealer Pack active! +${formatTRY(cashGain, 'en')} capital, 3 Flagship phones, permanent 8% wholesale discount & Gold VIP Sign unlocked!`,
   };
 }
 

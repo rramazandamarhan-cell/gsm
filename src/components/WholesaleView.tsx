@@ -28,6 +28,7 @@ import {
   BASE_USD_TRY,
   calculateSaleTax,
   estimateBrandNewRetailValue,
+  formatFxIndexValue,
   formatTRY,
   getAccessoryWholesaleCost,
   getDistributorWholesalePrice,
@@ -322,7 +323,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
           <div
             title={bi(
               'Canlı Dolar Kuru toptan ve vitrin fiyatlarını doğrudan etkiler!',
-              'Live USD/TRY rate directly affects wholesale and retail prices!'
+              'Live Import Index directly affects wholesale and retail prices!'
             )}
             className={`hidden lg:inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 font-mono text-[9.5px] font-extrabold tabular-nums ${
               fxDelta > 0.05
@@ -332,7 +333,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                 : 'border-white/10 bg-[#0E141D] text-slate-300'
             }`}
           >
-            <span>${fxRate.toFixed(2)}</span>
+            <span>{lang === 'en' ? `IDX ${formatFxIndexValue(fxRate)}` : `$${fxRate.toFixed(2)}`}</span>
             <span>{fxDelta > 0.05 ? '▲' : fxDelta < -0.05 ? '▼' : '·'}</span>
           </div>
           <div className="inline-flex rounded-lg border border-white/10 bg-[#0E141D] p-0.5">
@@ -1030,7 +1031,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
               <p className="text-[10px] [@media(min-height:560px)]:text-[11px] text-slate-300 leading-snug">
                 {bi(
                   'Orijinal ekran, pil ve anakart kitlerini toptan alıp stokla! Stoktaki parçalar atölye tamirlerinde parça masrafını 0 ₺’ye indirir ve 5’li paketlerde %15 indirim sağlar.',
-                  'Stock OEM screens, batteries & board kits at wholesale! Stocked parts drop workshop repair part costs to 0 ₺ with 15% off 5-packs.'
+                  'Stock OEM screens, batteries & board kits at wholesale! Stocked parts drop workshop repair part costs to $0 with 15% off 5-packs.'
                 )}
               </p>
             </div>
@@ -1071,7 +1072,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                   <span className="text-emerald-200 font-semibold truncate">
                     {bi(
                       'Stokta parça tutarsan tamir riski %0 olur ve masraf 0 ₺’ye düşer! Standart sipariş 1g kargo, Hızlı Kurye anında gelir.',
-                      'Keep parts in stock for 0% repair risk & 0 ₺ part cost! Standard order takes 1d cargo, Express is instant.'
+                      'Keep parts in stock for 0% repair risk & $0 part cost! Standard order takes 1d cargo, Express is instant.'
                     )}
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1135,7 +1136,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                               {expressDelivery
                                 ? hasFastTicket
                                   ? bi('🎫 Hızlı Bilet (Anında)', '🎫 Fast Ticket (Instant)')
-                                  : bi('⚡ Hızlı Kurye (+200₺)', '⚡ Express (+200₺)')
+                                  : bi('⚡ Hızlı Kurye (+200₺)', `⚡ Express (+${formatTRY(200, 'en')})`)
                                 : bi('📦 Standart Kargo (1g)', '📦 Standard Cargo (1d)')}
                             </span>
                             <span className="font-mono font-bold text-slate-100">
@@ -1338,7 +1339,7 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
             </div>
             <div className="rounded-xl border border-sky-400/25 bg-[#151D28] px-2.5 py-1.5">
               <div className="text-[9px] font-mono text-slate-400">
-                {bi('CANLI DOLAR KURU', 'LIVE USD/TRY')}
+                {bi('CANLI DOLAR KURU', 'IMPORT INDEX')}
               </div>
               <div
                 className={`font-mono text-xs font-extrabold ${
@@ -1349,7 +1350,8 @@ export const WholesaleView: React.FC<WholesaleViewProps> = ({
                     : 'text-sky-200'
                 }`}
               >
-                ${fxRate.toFixed(2)} {fxDelta > 0.05 ? '▲' : fxDelta < -0.05 ? '▼' : '·'}
+                {lang === 'en' ? `IDX ${formatFxIndexValue(fxRate)}` : `$${fxRate.toFixed(2)}`}{' '}
+                {fxDelta > 0.05 ? '▲' : fxDelta < -0.05 ? '▼' : '·'}
               </div>
             </div>
           </div>

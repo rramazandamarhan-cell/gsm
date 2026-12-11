@@ -28,6 +28,7 @@ import {
   flushNativeBackupNow,
   isNativeBackupSupported,
 } from '../game/nativeBackupService';
+import { formatTRY } from '../game/engine';
 import { soundFX } from '../game/sound';
 import { getRuntimePlatform } from '../game/storeBridge';
 import { ShopState } from '../game/types';
@@ -42,7 +43,7 @@ interface CloudSaveModalProps {
 }
 
 function formatMoney(amount: number): string {
-  return `₺${Math.round(amount).toLocaleString('tr-TR')}`;
+  return formatTRY(amount);
 }
 
 function formatDateTime(ms: number, lang: string): string {

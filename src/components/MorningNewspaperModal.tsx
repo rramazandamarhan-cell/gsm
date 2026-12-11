@@ -12,7 +12,7 @@ import {
   TrendingUp,
   Truck,
 } from 'lucide-react';
-import { formatTRY, getSeasonalMarketPhase } from '../game/engine';
+import { formatFxIndexValue, formatTRY, getSeasonalMarketPhase } from '../game/engine';
 import { getLocalizedNews, getLocalizedQuest, useLanguage } from '../game/i18n';
 import {
   DailyMarketEvent,
@@ -100,7 +100,8 @@ export const MorningNewspaperModal: React.FC<MorningNewspaperModalProps> = ({
                     : 'bg-[#171A1F]/10 text-[#171A1F]'
                 }`}
               >
-                ${fxRate.toFixed(2)} {fxDelta > 0.05 ? '▲' : fxDelta < -0.05 ? '▼' : '·'}
+                {lang === 'en' ? `IDX ${formatFxIndexValue(fxRate)}` : `$${fxRate.toFixed(2)}`}{' '}
+                {fxDelta > 0.05 ? '▲' : fxDelta < -0.05 ? '▼' : '·'}
               </span>
               <span className="font-semibold text-[#171A1F] truncate max-w-[100px] hidden sm:inline">
                 {shopRank}

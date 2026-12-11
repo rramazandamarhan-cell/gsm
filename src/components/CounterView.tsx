@@ -261,7 +261,7 @@ const ESNAF_PROVERBS_BY_TONE: Record<
     ],
     en: [
       'When numbers speak, haggling listens!',
-      'A true appraiser’s scale never misses a lira!',
+      'A true appraiser’s scale never misses a dollar!',
       'Clean IMEI and original OLED speak for themselves!',
       'Cheap parts cost twice in the long run!',
     ],
@@ -1866,7 +1866,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
                       {isReady
                         ? bi(
                             'Cihaz zamanında onarıldı! Teslim edince +450₺ güven bonusu ve +0.12★ itibar kazanırsın.',
-                            'Repaired on time! Hand it over for +450₺ trust bonus and +0.12★ reputation.'
+                            `Repaired on time! Hand it over for +${formatTRY(450, 'en')} trust bonus and +0.12★ reputation.`
                           )
                         : bi(
                             'Cihaz henüz onarılmadı! Şimdi tezgâhta (-%15) onarabilir veya -%25 indirimle yarına erteleyebilirsin.',
@@ -2625,7 +2625,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
                                 ? bi('Çay ✓', 'Tea ✓')
                                 : teaCost === 0
                                 ? bi('Çay', 'Tea')
-                                : `${bi('Çay', 'Tea')} ${teaCost}₺`}
+                                : `${bi('Çay', 'Tea')} ${formatTRY(teaCost)}`}
                             </span>
                           </button>
 
@@ -2840,14 +2840,23 @@ export const CounterView: React.FC<CounterViewProps> = ({
                       />
 
                       <div className="grid grid-cols-4 gap-1 font-mono text-responsive-sm">
-                        {[-1000, -250, 250, 1000].map((d) => (
+                        {(lang === 'en'
+                          ? [-1000, -200, 200, 1000]
+                          : [-1000, -250, 250, 1000]
+                        ).map((d) => (
                           <button
                             key={d}
                             type="button"
                             onClick={() => adjustOffer(d)}
                             className="h-[28px] rounded-md border border-white/10 bg-[#182230] font-extrabold text-slate-100 hover:border-amber-400/45 hover:bg-[#202D3F] active:scale-95 transition-all cursor-pointer touch-manipulation"
                           >
-                            {d > 0 ? `+${d}` : d}
+                            {lang === 'en'
+                              ? d > 0
+                                ? `+${formatTRY(d, 'en')}`
+                                : formatTRY(d, 'en')
+                              : d > 0
+                              ? `+${d}`
+                              : d}
                           </button>
                         ))}
                       </div>
@@ -3033,7 +3042,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
                               }`}
                               title={bi(
                                 'Pasaj güvenliği ve polise bildir: Çalıntıysa +500₺ & +0.20★ itibar; temizse yanlış ihbar cezası!',
-                                'Report to security/police: +500₺ & +0.20★ Rep if stolen; reputation penalty if false alarm!'
+                                `Report to security/police: +${formatTRY(500, 'en')} & +0.20★ Rep if stolen; reputation penalty if false alarm!`
                               )}
                             >
                               🚨 {bi('Polise Bildir', 'Report Police')}
@@ -3407,7 +3416,7 @@ export const CounterView: React.FC<CounterViewProps> = ({
                           </div>
                           {isReady && (
                             <div className="text-[9.5px] text-emerald-200 font-semibold">
-                              {bi('(+450₺ zamanında teslim güven bonusu dahil)', '(Includes +450₺ on-time trust bonus)')}
+                              {bi('(+450₺ zamanında teslim güven bonusu dahil)', `(Includes +${formatTRY(450, 'en')} on-time trust bonus)`)}
                             </div>
                           )}
                         </div>

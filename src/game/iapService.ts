@@ -36,12 +36,11 @@ export function resolveRemoveAdsProductId(
 export function resolveRemoveAdsFallbackPrices(
   overrideEnv?: Record<string, string | undefined>
 ): { priceTr: string; priceEn: string } {
-  const sourceEnv = overrideEnv ?? env;
-  const rawTr = sourceEnv.VITE_IAP_REMOVE_ADS_PRICE_TR;
-  const rawEn = sourceEnv.VITE_IAP_REMOVE_ADS_PRICE_EN;
+  const rawTr = overrideEnv?.VITE_IAP_REMOVE_ADS_PRICE_TR;
+  const rawEn = overrideEnv?.VITE_IAP_REMOVE_ADS_PRICE_EN;
   return {
     priceTr: typeof rawTr === 'string' && rawTr.trim() ? rawTr.trim() : '49,99 ₺',
-    priceEn: typeof rawEn === 'string' && rawEn.trim() ? rawEn.trim() : '$1.99',
+    priceEn: typeof rawEn === 'string' && rawEn.trim() ? rawEn.trim() : '$2.99',
   };
 }
 
@@ -843,7 +842,7 @@ export const STORE_PACK_CATALOG: readonly StorePackSpec[] = [
     taglineTr: 'Tekrarlanabilir · Hızlı Nakit & Parça Desteği',
     taglineEn: 'Repeatable · Fast Cash & Spare Parts Boost',
     fallbackPriceTr: '39,99 ₺',
-    fallbackPriceEn: '$1.49',
+    fallbackPriceEn: '$1.99',
     badgeTr: 'HIZLI DESTEK',
     badgeEn: 'QUICK BOOST',
     accent: 'emerald',
@@ -853,7 +852,7 @@ export const STORE_PACK_CATALOG: readonly StorePackSpec[] = [
       '2 adet Hızlı Kargo Bileti (Toptancıdan anında ücretsiz teslimat)',
     ],
     bulletsEn: [
-      'Economy-scaled cash injection (15,000 ₺+)',
+      'Economy-scaled cash injection ($375+)',
       '5-piece core spare parts kit (2 Screen, 2 Battery, 1 Board Kit)',
       '2 Fast Cargo Tickets (Free instant wholesale delivery)',
     ],
@@ -866,7 +865,7 @@ export const STORE_PACK_CATALOG: readonly StorePackSpec[] = [
     taglineTr: 'Tek Seferlik · Kalıcı Atölye Avantajları',
     taglineEn: 'One-Time · Permanent Workshop Perks',
     fallbackPriceTr: '59,99 ₺',
-    fallbackPriceEn: '$2.49',
+    fallbackPriceEn: '$3.99',
     badgeTr: 'KALICI',
     badgeEn: 'PERMANENT',
     accent: 'violet',
@@ -889,7 +888,7 @@ export const STORE_PACK_CATALOG: readonly StorePackSpec[] = [
     taglineTr: 'Tek Seferlik · Reklamsız + Tüm VIP Ayrıcalıkları',
     taglineEn: 'One-Time · Ad-Free + All Boss VIP Perks',
     fallbackPriceTr: '99,99 ₺',
-    fallbackPriceEn: '$3.99',
+    fallbackPriceEn: '$5.99',
     badgeTr: 'EN AVANTAJLI',
     badgeEn: 'BEST VALUE',
     accent: 'amber',
@@ -901,7 +900,7 @@ export const STORE_PACK_CATALOG: readonly StorePackSpec[] = [
     ],
     bulletsEn: [
       'Remove Ads Forever (Forced banner & interstitial ads disabled)',
-      '3 Flagship phones + 60,000 ₺+ cash injection',
+      '3 Flagship phones + $1,500+ cash injection',
       'Permanent 8% wholesale distributor discount',
       'Exclusive Gold VIP Signboard & Showcase trim',
     ],

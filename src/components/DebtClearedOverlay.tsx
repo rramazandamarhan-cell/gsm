@@ -124,7 +124,7 @@ export const DebtClearedOverlay: React.FC<DebtClearedOverlayProps> = ({
               {data.loanName}
             </div>
             <div className="mt-0.5 font-mono text-[10.5px] font-bold text-emerald-300 tabular-nums">
-              {bi('Kalan Borç: 0 ₺', 'Remaining Balance: 0 ₺')} ·{' '}
+              {bi('Kalan Borç: 0 ₺', 'Remaining Balance: $0')} ·{' '}
               <span className="text-slate-300">
                 {bi(`${formatTRY(data.amountCleared)} ödendi`, `${formatTRY(data.amountCleared)} cleared`)}
               </span>

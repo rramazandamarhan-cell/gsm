@@ -210,7 +210,7 @@ export const RemoveAdsModal: React.FC<RemoveAdsModalProps> = ({
   const patronVipRuntime = packsRuntime['pack_patron_vip'];
   const patronVipPrice =
     lang === 'en'
-      ? patronVipRuntime?.priceLabelEn ?? patronVipSpec?.fallbackPriceEn ?? '$3.99'
+      ? patronVipRuntime?.priceLabelEn ?? patronVipSpec?.fallbackPriceEn ?? '$5.99'
       : patronVipRuntime?.priceLabelTr ?? patronVipSpec?.fallbackPriceTr ?? '99,99 ₺';
 
   const acilSpec = STORE_PACK_CATALOG.find((p) => p.productId === 'pack_acil_kasa');
@@ -554,7 +554,7 @@ export const RemoveAdsModal: React.FC<RemoveAdsModalProps> = ({
               }`}
             >
               <Crown className="w-3.5 h-3.5" />
-              <span>{bi('Patron VIP · 99,99 ₺', 'Boss VIP · $3.99')}</span>
+              <span>{bi(`Patron VIP · ${patronVipPrice}`, `Boss VIP · ${patronVipPrice}`)}</span>
             </button>
             <button
               type="button"
